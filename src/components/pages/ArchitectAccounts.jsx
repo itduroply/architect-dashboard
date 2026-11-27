@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supbase';
 import * as XLSX from 'xlsx';
 import { Calendar } from 'lucide-react';
+import { isCutoffBranch, CLAIM_CUTOFF_DATE, CLAIM_CUTOFF_LABEL } from '../../utils/claimCutoff';
 
 // commission_ledger dates arrive as either a plain date ("2026-07-21") or a
 // timestamptz. Plain dates are parsed as local so they never slide back a day.
@@ -947,7 +948,16 @@ const ArchitectAccounts = () => {
   }, [rawLedgerData, rawRemittanceData, eligibilityMap]);
 
   const handleFilterChange = (key, value) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value };
+      // Picking one of the cutoff branches starts the date range at the
+      // cutoff, so this screen shows the same claims the architect sees.
+      // A date the user already chose is kept.
+      if (key === 'branch' && isCutoffBranch(value) && !prev.startDate) {
+        next.startDate = CLAIM_CUTOFF_DATE;
+      }
+      return next;
+    });
   };
 
   // With a branch and/or claim-date range selected, sheet counts and pool
@@ -2272,6 +2282,14 @@ const ArchitectAccounts = () => {
                 <option key={index} value={branch}>{branch}</option>
               ))}
             </select>
+            {isCutoffBranch(filters.branch) && (
+              <span
+                title="Architects of this branch see claims from 01 Sep 2026 on their own dashboard"
+                style={{ fontSize: '11px', fontWeight: 600, color: '#8a6d1f', background: '#fbf3dc', border: '1px solid #e6d29a', borderRadius: '999px', padding: '4px 10px', whiteSpace: 'nowrap' }}
+              >
+                Architect view: {CLAIM_CUTOFF_LABEL} to today
+              </span>
+            )}
 
             <div style={{
               display: 'flex', alignItems: 'center', gap: '8px',
