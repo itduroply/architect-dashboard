@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supbase';
 import * as XLSX from 'xlsx';
 import { Calendar } from 'lucide-react';
-import { isCutoffBranch, CLAIM_CUTOFF_DATE, CLAIM_CUTOFF_LABEL } from '../../utils/claimCutoff';
+import { isCutoffBranch, isCutoffExempt, CLAIM_CUTOFF_DATE, CLAIM_CUTOFF_LABEL } from '../../utils/claimCutoff';
 
 // commission_ledger dates arrive as either a plain date ("2026-07-21") or a
 // timestamptz. Plain dates are parsed as local so they never slide back a day.
@@ -970,7 +970,10 @@ const ArchitectAccounts = () => {
     const hasDateFilter = Boolean(filters.startDate || filters.endDate);
     if (!hasBranchFilter && !hasDateFilter) return null;
 
-    const start = filters.startDate ? toLocalDate(filters.startDate) : null;
+    // Exempt architects show their actual data: the cutoff start date that
+    // the branch filter sets automatically does not apply to them.
+    const skipCutoffStart = isCutoffExempt(row.architect_id) && filters.startDate === CLAIM_CUTOFF_DATE;
+    const start = filters.startDate && !skipCutoffStart ? toLocalDate(filters.startDate) : null;
     const end = filters.endDate ? toLocalDate(filters.endDate) : null;
 
     return (row.ledgerRows || []).reduce((sum, entry) => {
