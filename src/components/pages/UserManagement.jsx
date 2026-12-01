@@ -17,6 +17,7 @@ const SIDEBAR_OPTIONS = [
   { id: 'accounts', label: '👛 Architect Accounts', group: 'Accounts' },
   { id: 'no-influencer', label: '🏗️ Architect-Only Sites', group: 'Accounts' },
   { id: 'pan-architect', label: '🌐 Pan Architect', group: 'Accounts' },
+  { id: 'login-access', label: '🔑 Architect Login Access', group: 'Architect Login' },
   { id: 'payout', label: '💰 Payout Request', group: 'Accounts' },
   { id: 'remittance', label: '💳 Remittance Entry', group: 'Accounts' },
   { id: 'claims', label: '🔗 Claim Processor', group: 'Accounts' },

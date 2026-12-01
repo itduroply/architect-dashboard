@@ -33,6 +33,7 @@ export default function Topbar() {
     if (p.includes('/history')) return 'Upload History';
     if (p.includes('/accounts')) return 'Architect Accounts';
     if (p.includes('/no-influencer')) return 'Architect-Only Sites';
+    if (p.includes('/login-access')) return 'Architect Login Access';
     if (p.includes('/remittance')) return 'Remittance Entry';
     if (p.includes('/claims')) return 'Claim Processor';
     if (p.includes('/payout')) return 'Payout Request';

@@ -23,6 +23,7 @@ import MyProfile from './components/pages/MyProfile';
 import UploadCalculate from './components/pages/UploadCalculate';
 import SheetGapReport from './components/pages/SheetGapReport';
 import PaymentHistory from './components/pages/PaymentHistory';
+import ArchitectLoginAccess from './components/pages/ArchitectLoginAccess';
 
 /* ✅ KEYBOARD HORIZONTAL SCROLL */
 // The body hides horizontal overflow, so the browser's Left/Right arrow keys
@@ -165,6 +166,7 @@ export default function App() {
           <Route path="claims" element={<UploadCalculate />} />
           <Route path="sheet-gap" element={<SheetGapReport />} />
           <Route path="pan-architect" element={<PanArchitect />} />
+          <Route path="login-access" element={<ArchitectLoginAccess />} />
           <Route path="payout" element={<Payout />} />
           <Route path="commission" element={<CommissionLedger />} />
           <Route path="payment-history" element={<PaymentHistory />} />

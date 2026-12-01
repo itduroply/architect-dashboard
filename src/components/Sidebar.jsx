@@ -77,6 +77,7 @@ export default function Sidebar() {
     if (p.includes('/claims')) return 'claims';
     if (p.includes('/sheet-gap')) return 'sheet-gap';
     if (p.includes('/pan-architect')) return 'pan-architect';
+    if (p.includes('/login-access')) return 'login-access';
     if (p.includes('/commission')) return 'commission'; 
     if (p.includes('/payout')) return 'payout'; 
     if (p.includes('/profile')) return 'profile';
@@ -97,7 +98,8 @@ export default function Sidebar() {
       remittance: '/app/remittance',
       claims: '/app/claims',
       'sheet-gap': '/app/sheet-gap',
-      'pan-architect': '/app/pan-architect', 
+      'pan-architect': '/app/pan-architect',
+      'login-access': '/app/login-access',
       profile: '/app/profile',
       master: '/app/master',
       payout: '/app/payout',
@@ -261,6 +263,21 @@ export default function Sidebar() {
               onClick={() => handleNavigation('ventura')}
             >
               <span className="sb-icon">📈</span> Complete Branch Data
+            </div>
+          </>
+        )}
+
+        {/* ARCHITECT LOGIN SECTION (its own module) */}
+        {hasAccess('login-access') && (
+          <>
+            <div className="sb-section" id="sb-sec-login-access">Architect Login</div>
+            <div
+              className={getNavItemClass('login-access')}
+              id="nav-login-access"
+              onClick={() => handleNavigation('login-access')}
+              role="button" tabIndex={0}
+            >
+              <span className="sb-icon">🔑</span> Architect Login Access
             </div>
           </>
         )}
