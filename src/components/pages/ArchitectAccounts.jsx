@@ -23,7 +23,7 @@ const toLocalDate = (value) => {
 const formatStatusDate = (value) => {
   const date = toLocalDate(value);
   return date ? date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-};
+};  
 
 const ArchitectAccounts = () => {
   const location = useLocation();
