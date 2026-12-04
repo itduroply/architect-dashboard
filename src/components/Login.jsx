@@ -40,15 +40,17 @@ export default function Login() {
     return () => clearTimeout(timer);
   }, [resendIn]);
 
-  // Looks up the profile by email and blocks missing / inactive accounts
+  // Checks the email before login and blocks missing / inactive accounts.
+  // Nobody is signed in yet, so this goes through the login_check function,
+  // which returns only { email, status }. users_profile itself stays closed
+  // to anonymous visitors.
   const findActiveProfile = async (cleanEmail) => {
-    const { data: publicUser, error: publicFetchError } = await supabase
-      .from('users_profile')
-      .select('id, username, email, auth_user_id, status, role')
-      .ilike('email', cleanEmail)
-      .maybeSingle();
+    const { data: checkRows, error: publicFetchError } = await supabase
+      .rpc('login_check', { p_email: cleanEmail });
 
     if (publicFetchError) throw publicFetchError;
+
+    const publicUser = Array.isArray(checkRows) ? checkRows[0] : checkRows;
 
     if (!publicUser) {
       showNotification('No account is registered with this email.', 'error');
@@ -148,7 +150,7 @@ export default function Login() {
         return;
       }
 
-      const { error: sessionError } = await supabase.auth.verifyOtp({
+      const { data: sessionData, error: sessionError } = await supabase.auth.verifyOtp({
         token_hash: exchange.token_hash,
         type: 'magiclink',
       });
@@ -158,11 +160,30 @@ export default function Login() {
         return;
       }
 
+      // Signed in now, so read the user's own profile row.
+      const { data: ownProfile, error: ownProfileError } = await supabase
+        .from('users_profile')
+        .select('id, role, auth_user_id, status')
+        .eq('auth_user_id', sessionData?.user?.id)
+        .maybeSingle();
+
+      if (ownProfileError || !ownProfile) {
+        await supabase.auth.signOut().catch(() => {});
+        showNotification('Could not load your profile. Contact administration support.', 'error');
+        return;
+      }
+
+      if (ownProfile.status === 'inactive') {
+        await supabase.auth.signOut().catch(() => {});
+        showNotification('Your profile has been deactivated. Contact administration support.', 'error');
+        return;
+      }
+
       showNotification('Authentication successful! Initializing workspace...', 'success');
 
-      localStorage.setItem('user_role', publicUser.role);
-      localStorage.setItem('public_user_id', publicUser.id);
-      localStorage.setItem('auth_uid', publicUser.auth_user_id);
+      localStorage.setItem('user_role', ownProfile.role);
+      localStorage.setItem('public_user_id', ownProfile.id);
+      localStorage.setItem('auth_uid', ownProfile.auth_user_id);
 
       setTimeout(() => {
         navigate('/app/dashboard');
