@@ -5,6 +5,44 @@ import * as XLSX from 'xlsx';
 import { Calendar } from 'lucide-react';
 import { isCutoffBranch, isCutoffExempt, CLAIM_CUTOFF_DATE, CLAIM_CUTOFF_LABEL } from '../../utils/claimCutoff';
 
+// Module-level helpers (pure), so hooks that use them need no dependencies.
+const extractArchitectId = (fullName) => {
+  if (!fullName) return 'UNKNOWN';
+  const str = String(fullName);
+  return str.includes('|') ? str.split('|')[0].trim() : str.trim();
+};
+
+// A lead can carry more than one architect tag, e.g. "2504004363 | Name, 2512000769 | Name".
+// Each tag starts with a digit run followed by "|", so split only before those.
+const architectTagsOf = (fullName) => String(fullName || '')
+  .split(/,\s*(?=\d+\s*\|)/)
+  .map(tag => tag.trim())
+  .filter(Boolean);
+
+// A product line on the lead, as the detail view groups it: one line per SKU per lead,
+// except converted Nature's Signature rows, which get one line per claim.
+const lineKeyOf = (row) => {
+  const lead = String(row.lead_id || '').trim();
+  const sku = row.product_sku || 'UNKNOWN';
+  const converted = row.payout_status === 'Converted Nature Signature Target' ||
+    (/NATURESIGNATURE/i.test(sku) && !/NATURES[\s_]+SIGNATURE/i.test(sku));
+  return converted ? `${lead}|${sku}|${row.claim_no || ''}` : `${lead}|${sku}`;
+};
+
+// Leads pinned to one architect on this page until the database is cleaned up.
+// Their sheets show only under the pinned architect, and the other tag is ignored here.
+const PRIMARY_ARCHITECT_BY_LEAD = { LD2608000057: '2512000769' };
+
+// Returns the single tag to use for a lead: the pinned tag if the lead has one,
+// otherwise the name as stored.
+const pinnedArchitectName = (leadId, rawName) => {
+  const primary = PRIMARY_ARCHITECT_BY_LEAD[String(leadId || '').trim()];
+  if (!primary) return rawName;
+  const tag = architectTagsOf(rawName).find(t => extractArchitectId(t) === primary);
+  return tag || rawName;
+};
+
+
 // commission_ledger dates arrive as either a plain date ("2026-07-21") or a
 // timestamptz. Plain dates are parsed as local so they never slide back a day.
 const toLocalDate = (value) => {
@@ -117,42 +155,6 @@ const ArchitectAccounts = () => {
   });
 
   // Helper utility to safely parse out unique ID
-  const extractArchitectId = (fullName) => {
-    if (!fullName) return 'UNKNOWN';
-    const str = String(fullName);
-    return str.includes('|') ? str.split('|')[0].trim() : str.trim();
-  };
-
-  // A lead can carry more than one architect tag, e.g. "2504004363 | Name, 2512000769 | Name".
-  // Each tag starts with a digit run followed by "|", so split only before those.
-  const architectTagsOf = (fullName) => String(fullName || '')
-    .split(/,\s*(?=\d+\s*\|)/)
-    .map(tag => tag.trim())
-    .filter(Boolean);
-
-  // A product line on the lead, as the detail view groups it: one line per SKU per lead,
-  // except converted Nature's Signature rows, which get one line per claim.
-  const lineKeyOf = (row) => {
-    const lead = String(row.lead_id || '').trim();
-    const sku = row.product_sku || 'UNKNOWN';
-    const converted = row.payout_status === 'Converted Nature Signature Target' ||
-      (/NATURESIGNATURE/i.test(sku) && !/NATURES[\s_]+SIGNATURE/i.test(sku));
-    return converted ? `${lead}|${sku}|${row.claim_no || ''}` : `${lead}|${sku}`;
-  };
-
-  // Leads pinned to one architect on this page until the database is cleaned up.
-  // Their sheets show only under the pinned architect, and the other tag is ignored here.
-  const PRIMARY_ARCHITECT_BY_LEAD = { LD2608000057: '2512000769' };
-
-  // Returns the single tag to use for a lead: the pinned tag if the lead has one,
-  // otherwise the name as stored.
-  const pinnedArchitectName = (leadId, rawName) => {
-    const primary = PRIMARY_ARCHITECT_BY_LEAD[String(leadId || '').trim()];
-    if (!primary) return rawName;
-    const tag = architectTagsOf(rawName).find(t => extractArchitectId(t) === primary);
-    return tag || rawName;
-  };
-
   // Keep the full value for ledger lookups, but show only the architect's name in the table.
   const getArchitectDisplayName = (fullName) => {
     if (!fullName) return 'Unmapped Architect';
