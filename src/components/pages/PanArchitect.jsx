@@ -10,7 +10,6 @@ export default function UploadExcel() {
   const [status, setStatus] = useState({ type: '', message: '' });
   const [uploadedData, setUploadedData] = useState([]);
   const fileInputRef = useRef(null);
-
   // Pagination Configuration Engine
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 25;
@@ -78,7 +77,7 @@ export default function UploadExcel() {
     return currentUserName || localStorage.getItem("user_role") || "Admin/Staff";
   };
 
-  // ─── 📝 TRANSLATION TELEMETRY LOGGING ENGINE ───
+  // TRANSLATION TELEMETRY LOGGING ENGINE ───
   const logTelemetry = async (actionType, description) => {
     try {
       const activeId = localStorage.getItem('auth_uid'); 
