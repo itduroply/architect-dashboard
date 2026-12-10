@@ -208,19 +208,29 @@ export default function UploadExcel() {
           const chunk = jsonData.slice(i, i + batchSize);
           
           const mappedData = chunk.map(row => {
+            // The "AccountNo / Full_Name / Mobile No* / Mapped ISR*" export has no
+            // enrollment date, active flag or linked architect. For that layout
+            // those fields are left out, so uploading it only adds or refreshes
+            // name, mobile, dealer, city and Mapped ISR, and never overwrites the
+            // enrollment date, active status or link already saved.
+            const isAccountNoExport = row.AccountNo !== undefined;
             const rawEnrollmentDate = row['Enrollment Date'] || row['enrollment_date'];
-            
-            return {
-              influencer_name: row['Influencer Name'] || row['influencer_name'],
-              account_number: String(row['Account Number'] || row['account_number'] || '').trim(), 
-              enrollment_date: convertExcelDate(rawEnrollmentDate),
-              mobile_number: String(row['Mobile Number'] || row['mobile_number'] || '').trim(),
-              is_active: row['Is Active'] || row['is_active'] || 'active',
-              dealer: row['Dealer'] || row['dealer'] || row['Dealer Name'] || row['dealer_name'] || row['DEALER'] || row['Main Dealer'] || null, 
+
+            const record = {
+              influencer_name: row['Influencer Name'] || row['influencer_name'] || row['Full_Name'],
+              account_number: String(row['Account Number'] || row['account_number'] || row['AccountNo'] || '').trim(),
+              mobile_number: String(row['Mobile Number'] || row['mobile_number'] || row['Mobile No*'] || row['Mobile No'] || '').trim(),
+              dealer: row['Dealer'] || row['dealer'] || row['Dealer Name'] || row['dealer_name'] || row['DEALER'] || row['Main Dealer'] || null,
               market_city: row['Market City'] || row['market_city'],
-              mapped_isr: String(row['Mapped ISR*'] || row['Mapped ISR'] || row['mapped_isr'] || '').trim() || null,
-              linked_architect: row['Linked Architect'] ? parseInt(row['Linked Architect'], 10) : null
+              mapped_isr: String(row['Mapped ISR*'] || row['Mapped ISR'] || row['mapped_isr'] || '').trim() || null
             };
+
+            if (!isAccountNoExport) {
+              record.enrollment_date = convertExcelDate(rawEnrollmentDate);
+              record.is_active = row['Is Active'] || row['is_active'] || 'active';
+              record.linked_architect = row['Linked Architect'] ? parseInt(row['Linked Architect'], 10) : null;
+            }
+            return record;
           });
 
           const filteredFields = mappedData.filter(item => item.influencer_name && item.account_number && item.mobile_number && item.market_city);

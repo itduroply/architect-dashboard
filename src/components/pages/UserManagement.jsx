@@ -12,8 +12,6 @@ const SIDEBAR_OPTIONS = [
   { id: 'history', label: '🗂️ Upload History', group: 'Admin Panel' },
   { id: 'full', label: 'ℹ️ Complete Data Access', group: 'Admin Panel' },
   { id: 'query', label: '❓ Get Query', group: 'Query Section' },
-  { id: 'peligible', label: '📋 Branch Eligibility', group: 'Branch Eligibility' },
-  { id: 'ventura', label: '📈 Complete Branch Data', group: 'Complete Information' },
   { id: 'accounts', label: '👛 Architect Accounts', group: 'Accounts' },
   { id: 'no-influencer', label: '🏗️ Architect-Only Sites', group: 'Accounts' },
   { id: 'pan-architect', label: '🌐 Pan Architect', group: 'Accounts' },

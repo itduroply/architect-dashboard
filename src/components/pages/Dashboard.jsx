@@ -422,7 +422,7 @@ export default function DashboardPage() {
 
   const eligibleArchitectsOnly = architectsList.filter(arch => arch?.isEligible);
   const topTenEarners = eligibleArchitectsOnly.slice(0, 10);
-  const PIE_COLORS = ['#10b981', '#3b82f6', '#6366f1', '#f59e0b'];
+  const PIE_COLORS = ['#d3201f', '#1d1919', '#c9a46a', '#8fa99a'];
 
   const displayedSkuData = skuBusinessData.slice(0, skuLimit);
 
@@ -443,194 +443,186 @@ export default function DashboardPage() {
   const combinedCommission = kpi.totalCommission + venturaCommission;
 
   return (
-    <div className="page active" id="page-dashboard" style={{ background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)', minHeight: '100vh', color: '#334155', fontFamily: '"Inter", system-ui, -apple-system, sans-serif', padding: '24px' }}>
+    <div className="page active" id="page-dashboard" style={{ background: 'transparent', minHeight: '100vh', color: '#334155', fontFamily: 'inherit', padding: '24px' }}>
       
-      {/* Premium Navigation Action Ribbon Controls */}
-      <div className="dl-strip" style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '28px', flexWrap: 'wrap', background: '#fff', padding: '12px 20px', borderRadius: '12px', boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05)' }}>
-        <button className="btn-dl" onClick={syncDashboardMetrics} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', padding: '8px 16px', background: '#fff', color: '#475569', border: '1px solid #e2e8f0', borderRadius: '8px', cursor: 'pointer', fontWeight: '500', transition: 'all 0.2s' }}>
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh Ledger
-        </button>
-        <div style={{ height: '20px', width: '1px', background: '#e2e8f0' }} />
+      {/* Action toolbar */}
+      <div className="pm-toolbar">
+        <div className="pm-tb-left">
+          <button className="pm-tb-btn" onClick={syncDashboardMetrics}>
+            <RefreshCw size={15} strokeWidth={1.9} className={loading ? 'animate-spin' : ''} /> Refresh Ledger
+          </button>
 
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '10px',
-          border: `1px solid ${(startDate || endDate) ? '#93c5fd' : '#e2e8f0'}`,
-          background: (startDate || endDate) ? '#eff6ff' : '#f8fafc',
-          borderRadius: '8px', padding: '6px 14px', transition: 'all 0.2s ease'
-        }}>
-          <Calendar size={14} color={(startDate || endDate) ? '#2563eb' : '#94a3b8'} />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, gap: '2px' }}>
-            <span style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: '#94a3b8' }}>From</span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: '13px', fontWeight: 600, color: '#1e293b', fontFamily: 'inherit', cursor: 'pointer', padding: 0 }}
-            />
+          <div className={`pm-range ${(startDate || endDate) ? 'pm-range-on' : ''}`}>
+            <Calendar size={16} strokeWidth={1.8} className="pm-range-ic" />
+            <label className="pm-range-field">
+              <span>From</span>
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </label>
+            <i className="pm-range-sep" />
+            <label className="pm-range-field">
+              <span>To</span>
+              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            </label>
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                className="pm-range-clear"
+                onClick={() => { setStartDate(''); setEndDate(''); }}
+                title="Clear date range"
+                aria-label="Clear date range"
+              >
+                ×
+              </button>
+            )}
           </div>
-          <div style={{ width: '1px', height: '22px', background: '#e2e8f0' }} />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, gap: '2px' }}>
-            <span style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: '#94a3b8' }}>To</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: '13px', fontWeight: 600, color: '#1e293b', fontFamily: 'inherit', cursor: 'pointer', padding: 0 }}
-            />
-          </div>
-          {(startDate || endDate) && (
-            <button
-              type="button"
-              onClick={() => { setStartDate(''); setEndDate(''); }}
-              title="Clear date range"
-              style={{ border: 'none', background: '#dbeafe', color: '#2563eb', width: '18px', height: '18px', borderRadius: '50%', cursor: 'pointer', fontSize: '11px', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-            >
-              ×
-            </button>
-          )}
         </div>
-        <div style={{ height: '20px', width: '1px', background: '#e2e8f0' }} />
 
-        <button className="btn-dl" onClick={() => downloadExcelReport('summary')} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', padding: '8px 16px', background: '#fff', color: '#475569', border: '1px solid #e2e8f0', borderRadius: '8px', cursor: 'pointer', fontWeight: '500' }}>
-          <Download size={14} /> Summary CSV
-        </button>
-        <button className="btn-dl" onClick={() => downloadExcelReport('category')} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', padding: '8px 16px', background: '#fff', color: '#475569', border: '1px solid #e2e8f0', borderRadius: '8px', cursor: 'pointer', fontWeight: '500' }}>
-          <FileSpreadsheet size={14} /> Category Payouts
-        </button>
-        <button className="btn-dl" onClick={() => downloadExcelReport('product_sku')} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', padding: '8px 16px', background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>
-          <Download size={14} /> Export SKU Report
-        </button>
-        <button className="btn-dl btn-dl-primary" onClick={() => downloadExcelReport('full')} style={{ background: '#2563eb', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600', fontSize: '13px', marginLeft: 'auto', boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.2)' }}>
-          <Download size={14} /> Export Master Report
-        </button>
+        <div className="pm-tb-right">
+          <button className="pm-tb-btn" onClick={() => downloadExcelReport('summary')}>
+            <Download size={15} strokeWidth={1.9} /> Summary CSV
+          </button>
+          <button className="pm-tb-btn" onClick={() => downloadExcelReport('category')}>
+            <FileSpreadsheet size={15} strokeWidth={1.9} /> Category Payouts
+          </button>
+          <button className="pm-tb-btn pm-tb-soft" onClick={() => downloadExcelReport('product_sku')}>
+            <Download size={15} strokeWidth={1.9} /> Export SKU Report
+          </button>
+          <button className="pm-tb-btn pm-tb-dark" onClick={() => downloadExcelReport('full')}>
+            <Download size={15} strokeWidth={1.9} /> Export Master Report
+          </button>
+        </div>
       </div>
 
       {(startDate || endDate) && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '14px', fontSize: '12.5px', color: '#2563eb', fontWeight: 600 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '14px', fontSize: '12.5px', color: '#b81a1a', fontWeight: 600 }}>
           <Calendar size={13} />
           Showing data claimed from {startDate ? formatShortDate(startDate) : 'the beginning'} to {endDate ? formatShortDate(endDate) : 'today'}
         </div>
       )}
 
       {/* KPI Dashboard Grid */}
-      <div className="kpi-row kpi-6" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-        
-        {/* Metric 1 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Architects</div>
-            <div style={{ background: '#eff6ff', padding: '8px', borderRadius: '10px' }}><Users size={16} color="#3b82f6" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '26px', fontWeight: '700', color: '#0f172a', marginTop: '10px', letterSpacing: '-0.5px' }}>{loading ? '—' : kpi.totalArchitects}</div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>Registered Portals</div>
+      <div className="pm-row pm-row-top">
+
+        {/* Estimated Business Done */}
+        <div className="pm-card pm-biz">
+          <div className="pm-ring-art" aria-hidden="true" />
+          <div className="pm-eyebrow"><Layers size={15} strokeWidth={1.8} /> Estimated Business Done</div>
+          <div className="pm-biz-val">{loading ? '—' : `₹${combinedBusiness.toLocaleString('en-IN')}`}</div>
+          {loading ? (
+            <div className="pm-note">Gross Value Turnover</div>
+          ) : (
+            <>
+              <div className="pm-bar" aria-hidden="true">
+                <span className="pm-bar-a" style={{ width: `${combinedBusiness ? (kpi.totalBusiness / combinedBusiness) * 100 : 50}%` }} />
+              </div>
+              <div className="pm-legend">
+                <div className="pm-legend-item">
+                  <i className="pm-dot pm-dot-a" />
+                  <span>Duroply</span>
+                  <b>₹{kpi.totalBusiness.toLocaleString('en-IN')}</b>
+                </div>
+                <div className="pm-legend-item">
+                  <i className="pm-dot pm-dot-b" />
+                  <span>Ventura</span>
+                  <b>₹{venturaBusiness.toLocaleString('en-IN')}</b>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Metric 2 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #bbf7d0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#15803d', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Active Eligible</div>
-            <div style={{ background: '#f0fdf4', padding: '8px', borderRadius: '10px' }}><CheckCircle size={16} color="#16a34a" /></div>
+        {/* Architects */}
+        <div className="pm-card pm-arch">
+          <div className="pm-eyebrow"><Users size={15} strokeWidth={1.8} /> Total Architects</div>
+          <div className="pm-arch-body">
+            <div className="pm-ring-wrap">
+              <svg viewBox="0 0 80 80" className="pm-ring" aria-hidden="true">
+                <circle cx="40" cy="40" r="34" className="pm-ring-bg" />
+                <circle
+                  cx="40" cy="40" r="34" className="pm-ring-fg"
+                  strokeDasharray={`${loading || !kpi.totalArchitects ? 0 : Math.min(1, kpi.eligibleCount / kpi.totalArchitects) * 213.63} 213.63`}
+                  transform="rotate(-90 40 40)"
+                />
+              </svg>
+              <div className="pm-ring-center">
+                <div className="pm-ring-num">{loading ? '—' : kpi.totalArchitects}</div>
+                <div className="pm-ring-cap">Registered Portals</div>
+              </div>
+            </div>
+            <div className="pm-arch-list">
+              <div className="pm-arch-item">
+                <i className="pm-dot pm-dot-ok" />
+                <div>
+                  <div className="pm-arch-num pm-ok">{loading ? '—' : kpi.eligibleCount}</div>
+                  <div className="pm-arch-lbl"><CheckCircle size={13} strokeWidth={2} /> Active Eligible</div>
+                  <div className="pm-note">Approved Statuses</div>
+                </div>
+              </div>
+              <div className="pm-arch-item">
+                <i className="pm-dot pm-dot-bad" />
+                <div>
+                  <div className="pm-arch-num pm-bad">{loading ? '—' : kpi.ineligibleCount}</div>
+                  <div className="pm-arch-lbl"><XCircle size={13} strokeWidth={2} /> Total Ineligible</div>
+                  <div className="pm-note">Blocked Portals</div>
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="kpi-val" style={{ fontSize: '26px', fontWeight: '700', color: '#16a34a', marginTop: '10px', letterSpacing: '-0.5px' }}>{loading ? '—' : kpi.eligibleCount}</div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#166534', opacity: 0.8, marginTop: '6px' }}>Approved Statuses</div>
         </div>
+      </div>
 
-        {/* Metric 3 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #fecaca', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#991b1b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Ineligible</div>
-            <div style={{ background: '#fef2f2', padding: '8px', borderRadius: '10px' }}><XCircle size={16} color="#ef4444" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '26px', fontWeight: '700', color: '#ef4444', marginTop: '10px', letterSpacing: '-0.5px' }}>{loading ? '—' : kpi.ineligibleCount}</div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#991b1b', opacity: 0.8, marginTop: '6px' }}>Blocked Portals</div>
+      <div className="pm-row pm-row-stats">
+        <div className="pm-card pm-stat">
+          <div className="pm-stat-ic"><Coins size={18} strokeWidth={1.8} /></div>
+          <div className="pm-eyebrow">Duroply Total Commission</div>
+          <div className="pm-stat-val">{loading ? '—' : `₹${kpi.totalCommission.toLocaleString('en-IN')}`}</div>
+          <div className="pm-note">Cumulative Payout Pool</div>
         </div>
-
-        {/* Metric 4 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Estimated Business Done</div>
-            <div style={{ background: '#e0e7ff', padding: '8px', borderRadius: '10px' }}><Layers size={16} color="#6366f1" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '18px', fontWeight: '700', color: '#0f172a', marginTop: '10px', letterSpacing: '-0.5px' }}>
-            {loading ? '—' : `₹${combinedBusiness.toLocaleString('en-IN')}`}
-          </div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>
-            {loading ? 'Gross Value Turnover' : `Duroply ₹${kpi.totalBusiness.toLocaleString('en-IN')} + Ventura ₹${venturaBusiness.toLocaleString('en-IN')}`}
-          </div>
+        <div className="pm-card pm-stat">
+          <div className="pm-stat-ic"><Coins size={18} strokeWidth={1.8} /></div>
+          <div className="pm-eyebrow">Ventura Total Commission</div>
+          <div className="pm-stat-val">{loading ? '—' : `₹${venturaCommission.toLocaleString('en-IN')}`}</div>
+          <div className="pm-note">Ventura Paid Remittance</div>
         </div>
-
-        {/* Metric 5 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Duroply Total Commission</div>
-            <div style={{ background: '#fef3c7', padding: '8px', borderRadius: '10px' }}><Coins size={16} color="#eab308" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '24px', fontWeight: '700', color: '#10b981', marginTop: '10px', letterSpacing: '-0.5px' }}>
-            {loading ? '—' : `₹${kpi.totalCommission.toLocaleString('en-IN')}`}
-          </div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>Cumulative Payout Pool</div>
+        <div className="pm-card pm-stat pm-stat-key">
+          <div className="pm-stat-ic"><Coins size={18} strokeWidth={1.8} /></div>
+          <div className="pm-eyebrow">Duroply + Ventura Commission</div>
+          <div className="pm-stat-val">{loading ? '—' : `₹${combinedCommission.toLocaleString('en-IN')}`}</div>
+          <div className="pm-note">Combined Payout Pool</div>
         </div>
-
-        {/* Metric 5b: Ventura commission */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Ventura Total Commission</div>
-            <div style={{ background: '#fef3c7', padding: '8px', borderRadius: '10px' }}><Coins size={16} color="#eab308" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '24px', fontWeight: '700', color: '#10b981', marginTop: '10px', letterSpacing: '-0.5px' }}>
-            {loading ? '—' : `₹${venturaCommission.toLocaleString('en-IN')}`}
-          </div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>Ventura Paid Remittance</div>
-        </div>
-
-        {/* Metric 5c: Duroply + Ventura commission */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Duroply + Ventura Commission</div>
-            <div style={{ background: '#fef3c7', padding: '8px', borderRadius: '10px' }}><Coins size={16} color="#eab308" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '24px', fontWeight: '700', color: '#10b981', marginTop: '10px', letterSpacing: '-0.5px' }}>
-            {loading ? '—' : `₹${combinedCommission.toLocaleString('en-IN')}`}
-          </div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>Combined Payout Pool</div>
-        </div>
-
-        {/* Metric 6 */}
-        <div className="kpi" style={{ background: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="kpi-lbl" style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Avg Business</div>
-            <div style={{ background: '#fce7f3', padding: '8px', borderRadius: '10px' }}><TrendingUp size={16} color="#ec4899" /></div>
-          </div>
-          <div className="kpi-val" style={{ fontSize: '24px', fontWeight: '700', color: '#0f172a', marginTop: '10px', letterSpacing: '-0.5px' }}>
-            {loading ? '—' : `₹${Math.round(kpi.avgBusinessPerArchitect).toLocaleString('en-IN')}`}
-          </div>
-          <div className="kpi-note" style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>Per Active Partner</div>
+        <div className="pm-card pm-stat">
+          <div className="pm-stat-ic"><TrendingUp size={18} strokeWidth={1.8} /></div>
+          <div className="pm-eyebrow">Avg Business</div>
+          <div className="pm-stat-val">{loading ? '—' : `₹${Math.round(kpi.avgBusinessPerArchitect).toLocaleString('en-IN')}`}</div>
+          <div className="pm-note">Per Active Partner</div>
         </div>
       </div>
 
       {/* Visual Analytics Charts Block */}
-      <div className="chart-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '24px', marginBottom: '28px' }}>
-        
+      <div className="pm-row pm-row-charts">
+
         {/* Pie Graph Container */}
-        <div className="chart-card" style={{ background: '#fff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', height: '420px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div>
-            <div className="ch-title" style={{ fontSize: '16px', fontWeight: '600', color: '#0f172a' }}>Commission Split by Product Segment</div>
-            <div className="ch-sub" style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>Interactive payout breakdown share (Active Accounts)</div>
+        <div className="pm-card pm-chart">
+          <div className="pm-ch-head">
+            <div>
+              <div className="pm-ch-title">Commission Split by Product Segment</div>
+              <div className="pm-ch-sub">Interactive payout breakdown share (Active Accounts)</div>
+            </div>
           </div>
-          
-          <div style={{ flex: 1, width: '100%', height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+
+          <div className="pm-ch-body pm-ch-center">
             {loading ? (
-              <div style={{ color: '#94a3b8', fontSize: '13px' }}>Compiling segments...</div>
+              <div className="pm-empty">Compiling segments...</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={categoryBusinessData} cx="50%" cy="45%" innerRadius={70} outerRadius={100} paddingAngle={5} dataKey="value">
+                  <Pie data={categoryBusinessData} cx="50%" cy="45%" innerRadius={72} outerRadius={102} paddingAngle={3} cornerRadius={6} stroke="#fff" strokeWidth={2} dataKey="value">
                     {categoryBusinessData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} style={{ outline: 'none' }} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value) => `₹${value.toLocaleString('en-IN')}`} contentStyle={{ background: '#0f172a', color: '#fff', borderRadius: '8px', fontSize: '12px', border: 'none' }} />
-                  <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', color: '#475569' }} />
+                  <Tooltip formatter={(value) => `₹${value.toLocaleString('en-IN')}`} contentStyle={{ background: '#1d1919', color: '#fff', borderRadius: '10px', fontSize: '12px', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,.2)' }} itemStyle={{ color: '#fff' }} />
+                  <Legend verticalAlign="bottom" height={36} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '12px', color: '#4d4747' }} />
                 </PieChart>
               </ResponsiveContainer>
             )}
@@ -638,46 +630,53 @@ export default function DashboardPage() {
         </div>
 
         {/* Bar Graph Container */}
-        <div className="chart-card" style={{ background: '#fff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', height: '420px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+        <div className="pm-card pm-chart">
+          <div className="pm-ch-head">
             <div>
-              <div className="ch-title" style={{ fontSize: '16px', fontWeight: '600', color: '#0f172a' }}>Top {skuLimit} Product Item SKUs Performance</div>
-              <div className="ch-sub" style={{ fontSize: '13px', color: '#64748b' }}>Total payouts grouped from eligible partner rows</div>
+              <div className="pm-ch-title">Top {skuLimit} Product Item SKUs Performance</div>
+              <div className="pm-ch-sub">Total payouts grouped from eligible partner rows</div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <select 
-                value={skuLimit} 
+            <div className="pm-ch-tools">
+              <select
+                className="pm-select"
+                value={skuLimit}
                 onChange={(e) => setSkuLimit(Number(e.target.value))}
-                style={{ padding: '6px 12px', fontSize: '13px', color: '#475569', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', fontWeight: '500', cursor: 'pointer', outline: 'none' }}
               >
                 <option value={6}>Top 6</option>
                 <option value={10}>Top 10</option>
                 <option value={20}>Top 20</option>
               </select>
-              <button 
-                onClick={downloadTopWiseSkuReport}
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '13px', background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', transition: 'all 0.2s' }}
-              >
+              <button className="pm-btn-soft" onClick={downloadTopWiseSkuReport}>
                 <Download size={13} /> Export Top {skuLimit}
               </button>
             </div>
           </div>
-          
-          <div style={{ flex: 1, width: '100%', height: '100%' }}>
+
+          <div className="pm-ch-body">
             {loading ? (
-              <div style={{ textAlign: 'center', color: '#94a3b8', paddingTop: '120px', fontSize: '13px' }}>Mapping metric clusters...</div>
+              <div className="pm-empty">Mapping metric clusters...</div>
             ) : displayedSkuData.length === 0 ? (
-              <div style={{ textAlign: 'center', color: '#94a3b8', paddingTop: '120px', fontSize: '13px' }}>No active item SKU codes found</div>
+              <div className="pm-empty">No active item SKU codes found</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={displayedSkuData} margin={{ top: 10, right: 10, left: 10, bottom: 25 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 11, fontFamily: 'monospace' }} angle={-15} textAnchor="end" interval={0} />
-                  <YAxis tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(val) => `₹${val / 1000}k`} />
-                  <Tooltip formatter={(value) => `₹${value.toLocaleString('en-IN')}`} contentStyle={{ background: '#0f172a', color: '#fff', borderRadius: '8px', border: 'none', fontSize: '12px' }} labelStyle={{ fontFamily: 'monospace' }} />
-                  <Bar dataKey="value" fill="#2563eb" radius={[6, 6, 0, 0]} maxBarSize={40}>
+                  <defs>
+                    <linearGradient id="pmBar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#d3201f" stopOpacity={0.95} />
+                      <stop offset="100%" stopColor="#f08782" stopOpacity={0.55} />
+                    </linearGradient>
+                    <linearGradient id="pmBarTop" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#951616" />
+                      <stop offset="100%" stopColor="#d3201f" stopOpacity={0.85} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="2 6" vertical={false} stroke="#e8e3e3" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b6363', fontSize: 11, fontFamily: 'monospace' }} angle={-15} textAnchor="end" interval={0} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8d8282', fontSize: 11 }} tickFormatter={(val) => `₹${val / 1000}k`} />
+                  <Tooltip cursor={{ fill: 'rgba(211,32,31,.05)' }} formatter={(value) => `₹${value.toLocaleString('en-IN')}`} contentStyle={{ background: '#1d1919', color: '#fff', borderRadius: '10px', border: 'none', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,.2)' }} itemStyle={{ color: '#fff' }} labelStyle={{ fontFamily: 'monospace', color: '#f0e9e9' }} />
+                  <Bar dataKey="value" fill="url(#pmBar)" radius={[8, 8, 0, 0]} maxBarSize={38}>
                     {displayedSkuData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={index === 0 ? '#1d4ed8' : '#3b82f6'} />
+                      <Cell key={`cell-${index}`} fill={index === 0 ? 'url(#pmBarTop)' : 'url(#pmBar)'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -689,96 +688,78 @@ export default function DashboardPage() {
       </div>
 
       {/* Top Performance Leaders Grid Cards */}
-      <div style={{ marginBottom: '28px' }}>
-        <div className="chart-card" style={{ background: '#fff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
-          <div className="ch-title" style={{ fontSize: '16px', fontWeight: '600', color: '#0f172a' }}>Top 10 Performance Leaders</div>
-          <div className="ch-sub" style={{ fontSize: '13px', color: '#64748b', marginBottom: '20px' }}>Highest commission earners (Ineligible profiles excluded completely)</div>
+      <div className="pm-card pm-leaders">
+        <div className="pm-ch-title">Top 10 Performance Leaders</div>
+        <div className="pm-ch-sub">Highest commission earners (Ineligible profiles excluded completely)</div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-            {loading ? (
-              <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px', gridColumn: '1/-1' }}>Organizing active ranks...</div>
-            ) : topTenEarners.length === 0 ? (
-              <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px', gridColumn: '1/-1' }}>No calculated partner loops</div>
-            ) : (
-              topTenEarners.map((arch, index) => (
-                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '14px 16px', background: '#f8fafc', borderRadius: '12px', borderLeft: index < 3 ? '4px solid #f59e0b' : '4px solid transparent', border: '1px solid #e2e8f0', borderLeftColor: index < 3 ? '#f59e0b' : 'transparent', transition: 'transform 0.2s', cursor: 'default' }}>
-                  <div style={{ width: '28px', height: '28px', background: index === 0 ? '#fef3c7' : index === 1 ? '#e0e7ff' : '#f1f5f9', color: index === 0 ? '#b45309' : index === 1 ? '#4338ca' : '#475569', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: '700' }}>
-                    {index + 1}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '13px', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{arch?.architect_name}</div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>ID: {arch?.architect_id}</div>
-                  </div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#10b981' }}>
-                    ₹{(arch?.commission_earned || 0).toLocaleString('en-IN')}
-                  </div>
+        <div className="pm-leader-grid">
+          {loading ? (
+            <div className="pm-empty" style={{ gridColumn: '1/-1' }}>Organizing active ranks...</div>
+          ) : topTenEarners.length === 0 ? (
+            <div className="pm-empty" style={{ gridColumn: '1/-1' }}>No calculated partner loops</div>
+          ) : (
+            topTenEarners.map((arch, index) => (
+              <div key={index} className="pm-leader">
+                <div className={`pm-rank ${index < 3 ? `pm-rank-${index + 1}` : ''}`}>{index + 1}</div>
+                <div className="pm-leader-main">
+                  <div className="pm-leader-name">{arch?.architect_name}</div>
+                  <div className="pm-leader-id">ID: {arch?.architect_id}</div>
                 </div>
-              ))
-            )}
-          </div>
+                <div className="pm-leader-amt">₹{(arch?.commission_earned || 0).toLocaleString('en-IN')}</div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
       {/* Main Table Matrix Component */}
-      <div className="card" style={{ background: '#fff', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)', overflow: 'hidden' }}>
-        <div className="card-hd" style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ padding: '8px', background: '#fef3c7', borderRadius: '10px' }}><Award size={20} color="#d97706" /></div>
+      <div className="pm-card pm-table-card">
+        <div className="pm-table-head">
+          <div className="pm-table-head-l">
+            <div className="pm-stat-ic"><Award size={18} strokeWidth={1.8} /></div>
             <div>
-              <div className="card-title" style={{ fontWeight: '600', fontSize: '16px', color: '#0f172a' }}>Architect Leaderboard Matrix</div>
-              <div className="card-sub" style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>Design Partner+ Program Aggregated Rank Ledger</div>
+              <div className="pm-ch-title">Architect Leaderboard Matrix</div>
+              <div className="pm-ch-sub" style={{ marginBottom: 0 }}>Design Partner+ Program Aggregated Rank Ledger</div>
             </div>
           </div>
-          <button className="btn-dl btn-dl-primary" onClick={() => downloadExcelReport('leaderboard')} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', background: '#059669', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(5, 150, 105, 0.2)' }}>
+          <button className="pm-btn-dark" onClick={() => downloadExcelReport('leaderboard')}>
             <FileSpreadsheet size={14} /> Export Table Data
           </button>
         </div>
 
-        <div style={{ padding: '0px', overflowX: 'auto' }}>
+        <div className="pm-table-wrap">
           {loading ? (
-            <div style={{ padding: '56px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>⏳ Querying live database loops...</div>
+            <div className="pm-empty" style={{ padding: '56px' }}>⏳ Querying live database loops...</div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+            <table className="pm-table">
               <thead>
-                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569', width: '80px', textAlign: 'center' }}>Rank</th>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569' }}>Architect Profile Name</th>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569', width: '120px', textAlign: 'center' }}>Architect Account Number</th>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569', textAlign: 'right', width: '140px' }}>Sheets Volume</th>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569', textAlign: 'right', width: '180px' }}>Calculated Turnover</th>
-                  <th style={{ padding: '14px 20px', fontWeight: '600', color: '#475569', textAlign: 'right', width: '160px' }}>Commission Pool</th>
+                <tr>
+                  <th style={{ width: '80px', textAlign: 'center' }}>Rank</th>
+                  <th>Architect Profile Name</th>
+                  <th style={{ width: '120px', textAlign: 'center' }}>Architect Account Number</th>
+                  <th style={{ textAlign: 'right', width: '140px' }}>Sheets Volume</th>
+                  <th style={{ textAlign: 'right', width: '180px' }}>Calculated Turnover</th>
+                  <th style={{ textAlign: 'right', width: '160px' }}>Commission Pool</th>
                 </tr>
               </thead>
               <tbody>
                 {architectsList.map((row, index) => {
                   if (!row) return null;
                   return (
-                    <tr key={index} style={{ borderBottom: '1px solid #f1f5f9', background: row.isEligible ? 'transparent' : '#fff5f5', transition: 'background-color 0.2s' }}>
-                      <td style={{ padding: '14px 20px', textAlign: 'center', fontWeight: '700', color: row.isEligible ? '#64748b' : '#94a3b8' }}>
-                        {index + 1}
-                      </td>
-                      <td style={{ padding: '14px 20px', fontWeight: '600', color: row.isEligible ? '#1e293b' : '#94a3b8' }}>
+                    <tr key={index} className={row.isEligible ? '' : 'pm-row-bad'}>
+                      <td className="pm-td-rank">{index + 1}</td>
+                      <td className="pm-td-name">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           {row.architect_name}
                           {!row.isEligible && (
-                            <span style={{ fontSize: '11px', background: '#fee2e2', color: '#ef4444', border: '1px solid #fca5a5', padding: '2px 8px', borderRadius: '6px', fontWeight: '600' }}>
-                              Blocked (Ineligible)
-                            </span>
+                            <span className="pm-badge-bad">Blocked (Ineligible)</span>
                           )}
                         </div>
                       </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'center', color: '#64748b', fontWeight: '600', fontFamily: 'monospace' }}>
-                        {row.architect_id}
-                      </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'right', fontWeight: '500', color: row.isEligible ? '#1e293b' : '#94a3b8' }}>
-                        {(row.total_sheets || 0).toFixed(1)}
-                      </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'right', color: row.isEligible ? '#475569' : '#94a3b8', fontWeight: '500' }}>
-                        ₹{((row.total_sheets || 0) * 2500).toLocaleString('en-IN')}
-                      </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'right', fontWeight: '700', color: row.isEligible ? '#10b981' : '#ef4444' }}>
-                        ₹{(row.commission_earned || 0).toLocaleString('en-IN')}
-                      </td>
+                      <td className="pm-td-id">{row.architect_id}</td>
+                      <td className="pm-td-num">{(row.total_sheets || 0).toFixed(1)}</td>
+                      <td className="pm-td-num pm-td-soft">₹{((row.total_sheets || 0) * 2500).toLocaleString('en-IN')}</td>
+                      <td className="pm-td-amt">₹{(row.commission_earned || 0).toLocaleString('en-IN')}</td>
                     </tr>
                   );
                 })}

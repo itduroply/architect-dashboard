@@ -9,7 +9,7 @@ import { isCutoffBranch, isCutoffExempt, CLAIM_CUTOFF_DATE, CLAIM_CUTOFF_LABEL }
 // timestamptz. Plain dates are parsed as local so they never slide back a day.
 const toLocalDate = (value) => {
   if (!value) return null;
-  const str = String(value);
+  const str = String(value); 
   if (str.includes('T')) {
     const parsed = new Date(str);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -27,38 +27,26 @@ const formatStatusDate = (value) => {
 
 const ArchitectAccounts = () => {
   const location = useLocation();
-
-  
   const [filters, setFilters] = useState({
     search: '', tier: '', eligibility: '',status: '',natureSignature: '',branch: '',
     startDate: '',endDate: '',});
-
   const [loading, setLoading] = useState(true);
   const [rawLedgerData, setRawLedgerData] = useState([]);
   const [rawRemittanceData, setRawRemittanceData] = useState([]);
   const [architectsList, setArchitectsList] = useState([]);
-  // 'active' shows eligible architects, 'blocked' shows blocked ones. Bulk
-  // eligibility buttons act only on the open tab, so "All Eligible" on the
-  // Active tab never unblocks a blocked architect.
   const [accountTab, setAccountTab] = useState('active');
-  // Ledger rows whose lead moved to another architect in the Lead Master (shown in the Transferred tab).
   const [transferredOutRows, setTransferredOutRows] = useState([]);
+  // Leads whose Lead Master link carries two or more architect tags.
+  const [multiTagLeads, setMultiTagLeads] = useState([]);
   const [decorativeMasterList, setDecorativeMasterList] = useState([]);
-
-  // Conversion Percentage Tab State ('7%' Payout, '10%' Payout)
   const [conversionTab, setConversionTab] = useState('7%');
-
-  // Custom React Modal Confirmation State
   const [modal, setModal] = useState({ show: false, targetStatus: null, displayLabel: '' });
-
-  // Architect Details Summary Modal State
   const [detailsModal, setDetailsModal] = useState({
     show: false,
     loading: false,
     architectName: '',
     summaryData: []
   });
-
   // Which Lead ID cards are expanded (showing their product table) in the summary modal
   const [expandedLeadIds, setExpandedLeadIds] = useState(new Set());
   const toggleLeadExpanded = (leadId) => {
@@ -133,6 +121,36 @@ const ArchitectAccounts = () => {
     if (!fullName) return 'UNKNOWN';
     const str = String(fullName);
     return str.includes('|') ? str.split('|')[0].trim() : str.trim();
+  };
+
+  // A lead can carry more than one architect tag, e.g. "2504004363 | Name, 2512000769 | Name".
+  // Each tag starts with a digit run followed by "|", so split only before those.
+  const architectTagsOf = (fullName) => String(fullName || '')
+    .split(/,\s*(?=\d+\s*\|)/)
+    .map(tag => tag.trim())
+    .filter(Boolean);
+
+  // A product line on the lead, as the detail view groups it: one line per SKU per lead,
+  // except converted Nature's Signature rows, which get one line per claim.
+  const lineKeyOf = (row) => {
+    const lead = String(row.lead_id || '').trim();
+    const sku = row.product_sku || 'UNKNOWN';
+    const converted = row.payout_status === 'Converted Nature Signature Target' ||
+      (/NATURESIGNATURE/i.test(sku) && !/NATURES[\s_]+SIGNATURE/i.test(sku));
+    return converted ? `${lead}|${sku}|${row.claim_no || ''}` : `${lead}|${sku}`;
+  };
+
+  // Leads pinned to one architect on this page until the database is cleaned up.
+  // Their sheets show only under the pinned architect, and the other tag is ignored here.
+  const PRIMARY_ARCHITECT_BY_LEAD = { LD2608000057: '2512000769' };
+
+  // Returns the single tag to use for a lead: the pinned tag if the lead has one,
+  // otherwise the name as stored.
+  const pinnedArchitectName = (leadId, rawName) => {
+    const primary = PRIMARY_ARCHITECT_BY_LEAD[String(leadId || '').trim()];
+    if (!primary) return rawName;
+    const tag = architectTagsOf(rawName).find(t => extractArchitectId(t) === primary);
+    return tag || rawName;
   };
 
   // Keep the full value for ledger lookups, but show only the architect's name in the table.
@@ -281,16 +299,29 @@ const ArchitectAccounts = () => {
     setDetailsModal({ show: true, loading: true, architectName, summaryData: [] });
 
     try {
-      const ledgerColumns = 'claim_no, architect_name, product_sku, total_eligible_sheets, matrix_rate, total_payout_amount, payout_status, lead_id, lead_created_by, lead_created_by_mobile, status_date';
+      const ledgerColumns = 'claim_no, architect_name, product_sku, total_eligible_sheets, matrix_rate, total_payout_amount, payout_status, lead_id, lead_created_by, lead_created_by_mobile, status_date, claim_date, branch_name';
       // Matched on the account number prefix: the name on a table row can come from
       // the Lead Master (transferred-in claims), where the spacing may differ from the ledger's.
-      const { data: ledgerByPrefix, error } = await supabase
-        .from('commission_ledger')
-        .select(ledgerColumns)
-        .like('architect_name', `${extractArchitectId(architectName)}%`)
-        .order('claim_no');
-      if (error) throw error;
-      const data = (ledgerByPrefix || []).filter(row => extractArchitectId(row.architect_name) === extractArchitectId(architectName));
+      // Name match finds rows whose name lists this account, even when another tag comes first.
+      // Pinned leads are also read by lead id, because their stored name may not list this account.
+      const thisId = extractArchitectId(architectName);
+      const pinnedLeadIds = Object.keys(PRIMARY_ARCHITECT_BY_LEAD).filter(k => PRIMARY_ARCHITECT_BY_LEAD[k] === thisId);
+      const [prefixRes, pinnedRes] = await Promise.all([
+        supabase.from('commission_ledger').select(ledgerColumns).ilike('architect_name', `%${thisId}%`).order('claim_no'),
+        pinnedLeadIds.length
+          ? supabase.from('commission_ledger').select(ledgerColumns).in('lead_id', pinnedLeadIds).order('claim_no')
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (prefixRes.error) throw prefixRes.error;
+      if (pinnedRes.error) throw pinnedRes.error;
+      const seenLedgerKeys = new Set();
+      const data = [...(prefixRes.data || []), ...(pinnedRes.data || [])].filter(row => {
+        const key = `${row.claim_no}|${row.product_sku}|${row.lead_id}|${row.architect_name}`;
+        if (seenLedgerKeys.has(key)) return false;
+        seenLedgerKeys.add(key);
+        return pinnedLeadIds.includes(String(row.lead_id || '').trim())
+          || architectTagsOf(row.architect_name).some(tag => extractArchitectId(tag) === thisId);
+      });
 
       // Reconversion reasons live in the activity log, tagged with the claim
       // number of the row they created. Page through, as the log can pass the
@@ -401,14 +432,35 @@ const ArchitectAccounts = () => {
         }
       }
 
+      // Cutoff branches show a product line only if its Last Approved Date is on or after the
+      // cutoff, the same rule as the summary. Exempt accounts see everything.
+      const cutoffLineLatest = (() => {
+        if (isCutoffExempt(thisAccountId)) return null;
+        const latest = {};
+        ledgerRows.forEach(r => {
+          if (!isCutoffBranch(r.branch_name)) return;
+          const key = lineKeyOf(r);
+          const d = String(r.status_date || '').slice(0, 10);
+          if (!latest[key] || d > latest[key]) latest[key] = d;
+        });
+        return latest;
+      })();
       const grouped = ledgerRows.reduce((acc, row) => {
         const sheetsCount = parseFloat(row.total_eligible_sheets || 0);
         if (sheetsCount === 0) return acc;
+        if (cutoffLineLatest && isCutoffBranch(row.branch_name)
+          && (cutoffLineLatest[lineKeyOf(row)] || '') < CLAIM_CUTOFF_DATE) return acc;
         // Same rule as the accounts table: a lead no longer linked to an
         // architect in the Lead Master is not counted. A lead linked to someone
         // else belongs to that architect now; it only shows here, under the
         // old architect, in the transferred view.
-        const currentLinked = String((leadAddressMap[String(row.lead_id || '').trim()] || {}).linked_architect || '').trim();
+        const rowLeadKey = String(row.lead_id || '').trim();
+        // A pinned lead belongs only to its pinned architect on this page.
+        if (PRIMARY_ARCHITECT_BY_LEAD[rowLeadKey] && PRIMARY_ARCHITECT_BY_LEAD[rowLeadKey] !== thisAccountId) return acc;
+        const currentLinked = pinnedArchitectName(
+          rowLeadKey,
+          String((leadAddressMap[rowLeadKey] || {}).linked_architect || '').trim()
+        );
         if (!currentLinked) return acc;
         const linkedToThis = extractArchitectId(currentLinked) === thisAccountId;
         if (view === 'active' ? !linkedToThis : (linkedToThis || extractArchitectId(row.architect_name) !== thisAccountId)) return acc;
@@ -832,8 +884,15 @@ const ArchitectAccounts = () => {
       const transferredOut = [];
       ledgerData.forEach(row => {
         if (Number(row.total_eligible_sheets || row.totalSheets || 0) <= 0) return;
-        const linked = linkedArchitectByLeadId.get(String(row.lead_id || '').trim());
-        if (!linked) return;
+        const leadKeyStr = String(row.lead_id || '').trim();
+        const linkedRaw = linkedArchitectByLeadId.get(leadKeyStr);
+        if (!linkedRaw) return;
+        // A pinned lead counts only under its pinned architect, not as a transfer.
+        if (PRIMARY_ARCHITECT_BY_LEAD[leadKeyStr]) {
+          keptRows.push({ ...row, architect_name: pinnedArchitectName(leadKeyStr, linkedRaw) });
+          return;
+        }
+        const linked = linkedRaw;
         const rowArchitectId = extractArchitectId(row.architect_name);
         if (extractArchitectId(linked) === rowArchitectId) {
           keptRows.push(row);
@@ -843,6 +902,27 @@ const ArchitectAccounts = () => {
         // The old architect's mobile stays with the old architect.
         keptRows.push({ ...row, architect_name: linked, architect_mobile: '', transferred_from: row.architect_name });
       });
+      // Every lead whose Lead Master link has two or more architect tags, with its sheets.
+      const multiTagMap = {};
+      linkedArchitectByLeadId.forEach((raw, leadKeyStr) => {
+        const tags = architectTagsOf(raw);
+        if (tags.length < 2) return;
+        multiTagMap[leadKeyStr] = {
+          leadId: leadKeyStr,
+          tags: tags.map(tag => ({ id: extractArchitectId(tag), name: getArchitectDisplayName(tag) })),
+          primaryId: PRIMARY_ARCHITECT_BY_LEAD[leadKeyStr] || '',
+          sheets: 0,
+          payout: 0,
+        };
+      });
+      ledgerData.forEach(row => {
+        const entry = multiTagMap[String(row.lead_id || '').trim()];
+        if (!entry) return;
+        entry.sheets += parseFloat(row.total_eligible_sheets || 0) || 0;
+        entry.payout += parseFloat(row.total_payout_amount || 0) || 0;
+      });
+      setMultiTagLeads(Object.values(multiTagMap));
+
       setRawLedgerData(keptRows);
       setTransferredOutRows(transferredOut);
       setRawRemittanceData(remittanceRes.data || []);
@@ -892,7 +972,10 @@ const ArchitectAccounts = () => {
         (aggregationMap[archId].branchSheetTotals[branchName] || 0) + sheets;
       // Kept so the branch and claim-date filters can re-sum sheets for a
       // narrower slice without re-fetching from Supabase.
-      aggregationMap[archId].ledgerRows.push({ branch: branchName, claimDate: row.claim_date, sheets, payout });
+      aggregationMap[archId].ledgerRows.push({
+        branch: branchName, claimDate: row.claim_date, sheets, payout,
+        lineKey: lineKeyOf(row), statusDate: String(row.status_date || '').slice(0, 10),
+      });
 
       aggregationMap[archId].total_sheets += sheets;
        aggregationMap[archId].raw_pool_payout += payout;
@@ -968,21 +1051,46 @@ const ArchitectAccounts = () => {
   const sumLedgerSlice = (row, field) => {
     const hasBranchFilter = Boolean(filters.branch);
     const hasDateFilter = Boolean(filters.startDate || filters.endDate);
-    if (!hasBranchFilter && !hasDateFilter) return null;
+    const entries = row.ledgerRows || [];
+    const exempt = isCutoffExempt(row.architect_id);
+    // Cutoff branches count a product line only if its Last Approved Date (latest claim on
+    // that line) is on or after the cutoff. Exempt accounts and other branches are not affected.
+    const lineLatest = {};
+    if (!exempt) {
+      entries.forEach(entry => {
+        if (!isCutoffBranch(entry.branch)) return;
+        if (!lineLatest[entry.lineKey] || entry.statusDate > lineLatest[entry.lineKey]) {
+          lineLatest[entry.lineKey] = entry.statusDate;
+        }
+      });
+    }
+    const lineIncluded = (entry) => exempt || !isCutoffBranch(entry.branch)
+      || (lineLatest[entry.lineKey] || '') >= CLAIM_CUTOFF_DATE;
+
+    if (!hasBranchFilter && !hasDateFilter) {
+      // No filter: cutoff-branch lines before the cutoff date stay hidden,
+      // the same as on the architect dashboard. Other rows keep lifetime totals.
+      if (exempt || !entries.some(entry => isCutoffBranch(entry.branch))) return null;
+      return entries.reduce((sum, entry) => (
+        lineIncluded(entry) ? sum + (entry[field] || 0) : sum
+      ), 0);
+    }
 
     // Exempt architects show their actual data: the cutoff start date that
     // the branch filter sets automatically does not apply to them.
-    const skipCutoffStart = isCutoffExempt(row.architect_id) && filters.startDate === CLAIM_CUTOFF_DATE;
+    const skipCutoffStart = exempt && filters.startDate === CLAIM_CUTOFF_DATE;
     const start = filters.startDate && !skipCutoffStart ? toLocalDate(filters.startDate) : null;
     const end = filters.endDate ? toLocalDate(filters.endDate) : null;
 
-    return (row.ledgerRows || []).reduce((sum, entry) => {
+    return entries.reduce((sum, entry) => {
       if (hasBranchFilter && entry.branch !== filters.branch) return sum;
+      if (!lineIncluded(entry)) return sum;
       if (hasDateFilter) {
         const claimDate = toLocalDate(entry.claimDate);
-        if (!claimDate) return sum;
-        if (start && claimDate < start) return sum;
-        if (end && claimDate > end) return sum;
+        // The automatic cutoff start is applied to whole product lines (above), not to each claim.
+        const cutoffLineStart = !exempt && isCutoffBranch(entry.branch) && filters.startDate === CLAIM_CUTOFF_DATE;
+        if (!cutoffLineStart && (!claimDate || (start && claimDate < start))) return sum;
+        if (end && (!claimDate || claimDate > end)) return sum;
       }
       return sum + (entry[field] || 0);
     }, 0);
@@ -1545,6 +1653,12 @@ const ArchitectAccounts = () => {
                   const nsPendingSheets = (lead.products || [])
                     .filter(p => !p.isConverted && /NATURE'?S?[\s_]*SIGNATURE/i.test(p.sku || ''))
                     .reduce((sum, p) => sum + (Number(p.sheets) || 0), 0);
+                  // Keeps the Nature's Signature heading and pending pill on the lead even
+                  // after every Nature's Signature sheet is converted (the converted target
+                  // row stays on the lead), so the lead's history never disappears.
+                  const hadNatureSignatureConversion = (lead.products || [])
+                    .some(p => p.isConverted && p.sheets > 0 && !/NATURE'?S?[\s_]*SIGNATURE/i.test(p.sku || ''));
+                  const showNsStatus = hasNatureSignature || hadNatureSignatureConversion;
 
                   return (
                     <div key={lead.leadId} style={{ marginBottom: '18px', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', background: '#ffffff' }}>
@@ -1553,32 +1667,38 @@ const ArchitectAccounts = () => {
                           <div style={{ minWidth: '220px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                               <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>Lead #{lead.leadId}</div>
-                              {hasNatureSignature && (
+                              {showNsStatus && (
                                 <span
                                   title="This site has Nature's Signature sheets"
                                   style={{
                                     display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                    background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)',
-                                    border: '1px solid #6ee7b7', color: '#047857',
+                                    background: 'linear-gradient(135deg, #fbf3d5 0%, #f1d98a 100%)',
+                                    border: '1px solid #c49e38', color: '#7a5c0a',
                                     borderRadius: '999px', padding: '3px 10px',
-                                    fontSize: '11px', fontWeight: 700, letterSpacing: '.02em', whiteSpace: 'nowrap'
+                                    fontSize: '11px', fontWeight: 700, letterSpacing: '.02em', whiteSpace: 'nowrap',
+                                    boxShadow: '0 1px 3px rgba(154, 120, 8, 0.18)'
                                   }}
                                 >
                                   <span style={{ fontSize: '12px' }}>🌿</span>
                                   Nature's Signature
                                   {natureSignatureSheets > 0 && (
-                                    <span style={{ fontWeight: 600, color: '#065f46' }}>· {natureSignatureSheets.toFixed(1)} sheets</span>
+                                    <span style={{ fontWeight: 600, color: '#8a5215' }}>· {natureSignatureSheets.toFixed(1)} sheets</span>
                                   )}
                                 </span>
                               )}
                             </div>
 
                             {/* Nature's Signature sheets still pending out of the total above */}
-                            {hasNatureSignature && (
+                            {showNsStatus && (
                               <div style={{ marginTop: '8px' }}>
                                 <span
-                                  title="Nature's Signature sheets not yet converted to another SKU"
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#b45309', borderRadius: '8px', padding: '3px 10px', fontSize: '11.5px', fontWeight: 700 }}
+                                  title={nsPendingSheets > 0 ? "Nature's Signature sheets not yet converted to another SKU" : "All Nature's Signature sheets on this lead are converted"}
+                                  style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px', borderRadius: '8px', padding: '3px 10px', fontSize: '11.5px', fontWeight: 700,
+                                    background: nsPendingSheets > 0 ? '#fef2f2' : '#ecfdf5',
+                                    border: nsPendingSheets > 0 ? '1px solid #dc2626' : '1px solid #16a34a',
+                                    color: nsPendingSheets > 0 ? '#dc2626' : '#15803d'
+                                  }}
                                 >
                                   ⏳ Pending Sheet: {Number(nsPendingSheets.toFixed(1))}
                                 </span>
@@ -1743,6 +1863,16 @@ const ArchitectAccounts = () => {
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-end' }}>
                                           <span style={{ fontSize: '10px', fontWeight: 700, color: '#64748b', letterSpacing: '.04em', textTransform: 'uppercase' }}>Sheets</span>
                                           <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>{product.sheets.toFixed(1)}</span>
+                                        </div>
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-end' }}>
+                                          <span style={{ fontSize: '10px', fontWeight: 700, color: '#64748b', letterSpacing: '.04em', textTransform: 'uppercase' }}>Unit Price</span>
+                                          <span style={{ fontSize: '13px', color: '#1e293b', whiteSpace: 'nowrap' }}>₹{product.rate.toFixed(2)}</span>
+                                        </div>
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-end' }}>
+                                          <span style={{ fontSize: '10px', fontWeight: 700, color: '#64748b', letterSpacing: '.04em', textTransform: 'uppercase' }}>Total Payout</span>
+                                          <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>₹{product.payout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                         </div>
 
                                         <button
@@ -2204,7 +2334,7 @@ const ArchitectAccounts = () => {
             <div style={{ fontSize: '18px' }}>⚖️</div>
             <div className="card-title" style={{ fontWeight: 600, fontSize: '14px' }}>Scheme Eligibility — Code Prefix Database Control Registry</div>
           </div>
-          <div style={{ display: accountTab === 'transferred' ? 'none' : 'flex', gap: '8px' }}>
+          <div style={{ display: accountTab === 'transferred' || accountTab === 'multitag' ? 'none' : 'flex', gap: '8px' }}>
             <button className="btn btn-gold" onClick={() => triggerBulkConfirmationModal('yes')} style={{ fontSize: '12px', background: '#d97706', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 500 }}>
                ✅ {accountTab === 'blocked'
                  ? (filters.branch ? `${filters.branch} Blocked → All Eligible` : 'Blocked → All Eligible')
@@ -2230,6 +2360,7 @@ const ArchitectAccounts = () => {
                 { key: 'active', label: 'Active', count: filteredArchitects.filter(row => row.isEligible).length, badgeBg: '#fef3c7', badgeColor: '#b45309' },
                 { key: 'blocked', label: 'Blocked', count: filteredArchitects.filter(row => !row.isEligible).length, badgeBg: '#fee2e2', badgeColor: '#b91c1c' },
                 { key: 'transferred', label: 'Transferred', count: transferredArchitects.length, badgeBg: '#e0e7ff', badgeColor: '#3730a3' },
+                { key: 'multitag', label: 'Multi-Tag', count: multiTagLeads.length, badgeBg: '#ede9fe', badgeColor: '#6d28d9' },
               ].map(tab => {
                 const isOpen = accountTab === tab.key;
                 return (
@@ -2371,6 +2502,48 @@ const ArchitectAccounts = () => {
         <div style={{ padding: '0px', maxWidth: '100%', overflowX: 'auto' }}>
           {loading ? (
             <div style={{ padding: '30px', textAlign: 'center', color: '#6b7280', fontSize: '13px' }}>⏳ Fetching records...</div>
+          ) : accountTab === 'multitag' ? (
+            multiTagLeads.length === 0 ? (
+              <div style={{ padding: '30px', textAlign: 'center', color: '#9ca3af', fontSize: '13px' }}>No leads with more than one architect tag.</div>
+            ) : (
+              <div>
+                <div style={{ padding: '12px 16px', fontSize: '13px', color: '#4c1d95', background: '#f5f3ff', borderBottom: '1px solid #ddd6fe' }}>
+                  {new Set(multiTagLeads.flatMap(lead => lead.tags.map(tag => tag.id))).size} architect IDs are tagged across {multiTagLeads.length} lead(s).
+                </div>
+                <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left', tableLayout: 'fixed' }}>
+                  <thead>
+                    <tr style={{ background: '#f3f4f6', borderBottom: '2px solid #e5e7eb' }}>
+                      <th style={{ padding: '10px 12px', width: '50px', textAlign: 'center' }}>#</th>
+                      <th style={{ padding: '10px 12px', width: '13%' }}>Lead ID</th>
+                      <th style={{ padding: '10px 12px' }}>Architect Tags</th>
+                      <th style={{ padding: '10px 12px', width: '22%' }}>Shown On This Page</th>
+                      <th style={{ padding: '10px 12px', width: '9%', textAlign: 'right' }}>Sheets</th>
+                      <th style={{ padding: '10px 12px', width: '12%', textAlign: 'right' }}>Payout</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {multiTagLeads.map((lead, index) => (
+                      <tr key={lead.leadId} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', color: '#4b5563', fontWeight: 600 }}>{index + 1}</td>
+                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#111827' }}>{lead.leadId}</td>
+                        <td style={{ padding: '10px 12px', color: '#374151', overflowWrap: 'anywhere' }}>
+                          {lead.tags.map(tag => (
+                            <div key={tag.id}>{tag.id} · {tag.name}</div>
+                          ))}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: lead.primaryId ? '#166534' : '#92400e', fontSize: '12.5px' }}>
+                          {lead.primaryId
+                            ? `Pinned to ${lead.primaryId} only`
+                            : 'Not pinned: counted under the first tag only'}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', color: '#374151' }}>{lead.sheets.toFixed(1)}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', color: '#374151', whiteSpace: 'nowrap' }}>₹{lead.payout.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           ) : accountTab === 'transferred' ? (
             transferredArchitects.length === 0 ? (
               <div style={{ padding: '30px', textAlign: 'center', color: '#9ca3af', fontSize: '13px' }}>No transferred leads found.</div>

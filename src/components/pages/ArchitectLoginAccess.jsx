@@ -69,10 +69,16 @@ export default function ArchitectLoginAccess() {
         if (error) throw error;
         (data || []).forEach((r) => {
           if (Number(r.total_eligible_sheets || 0) <= 0) return;
-          const id = String(r.architect_name || '').split('|')[0].trim();
-          if (!id) return;
-          ledgerIds.add(id);
-          if (String(r.status || '').toLowerCase() === 'eligible') accountIds.add(id);
+          // One ledger name can carry several tags: "2504004363 | A, 2512000769 | B".
+          // Each tag's account number counts, not only the first.
+          String(r.architect_name || '')
+            .split(/,\s*(?=\d+\s*\|)/)
+            .map((tag) => tag.split('|')[0].trim())
+            .filter(Boolean)
+            .forEach((id) => {
+              ledgerIds.add(id);
+              if (String(r.status || '').toLowerCase() === 'eligible') accountIds.add(id);
+            });
         });
         if (!data || data.length < step) break;
       }

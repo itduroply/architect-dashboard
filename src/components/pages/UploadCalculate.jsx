@@ -261,20 +261,53 @@ const sanitizeString = (str) => {
       try {
         const workbook = XLSX.read(evt.target.result, { type: 'binary' });
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-        if (!rawRows.length) throw new Error('The selected DGO Info file contains no rows.');
+        const sheetRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+        if (!sheetRows.length) throw new Error('The selected DGO Info file contains no rows.');
 
-        // Required-field columns in the source sheet are headed with a trailing
-        // "*" (e.g. "LOGINID*", "MOBILENO*"), so both forms must be checked.
+        // Header names are matched ignoring case, spaces, symbols and the trailing
+        // "*" on required columns ("LOGINID*", "Login ID", "login_id" all match).
+        // The header row is searched in the first 15 rows, so a title row above
+        // the headers no longer breaks the upload.
+        const normKey = (value) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const LOGIN_KEYS = ['LOGINID', 'LOGIN', 'USERID', 'DGOLOGINID'];
+        const MOBILE_KEYS = ['MOBILENO', 'MOBILE', 'MOBILENUMBER', 'MOBILENO1'];
+        const headerIndex = sheetRows.slice(0, 15).findIndex((r) =>
+          r.some((h) => LOGIN_KEYS.includes(normKey(h)))
+        );
+        if (headerIndex === -1) {
+          // The architect master export (AccountNo + Mapped ISR*) is uploaded on
+          // the Pan Architect page, not here. Say so instead of a generic error.
+          const firstHeaders = (sheetRows[0] || []).map(normKey);
+          if (firstHeaders.includes('ACCOUNTNO') && firstHeaders.includes('MAPPEDISR')) {
+            throw new Error('This is the architect master file (AccountNo, Mapped ISR*). Upload it from the Pan Architect page in the sidebar, not in DGO Info.');
+          }
+          const seen = (sheetRows[0] || []).map((h) => String(h).trim()).filter(Boolean).slice(0, 12).join(', ');
+          throw new Error(`No "Login ID" column was found. Headers seen in the first row: ${seen || 'none'}.`);
+        }
+
+        const headers = sheetRows[headerIndex].map(normKey);
+        const rawRows = sheetRows.slice(headerIndex + 1).map((r) => {
+          const obj = {};
+          headers.forEach((h, i) => { if (h && obj[h] === undefined) obj[h] = r[i]; });
+          return obj;
+        });
+
         const cell = (row, key) => {
-          const value = row[`${key}*`] ?? row[key];
-          return value != null ? String(value) : null;
+          const value = row[normKey(key)];
+          return value != null && value !== '' ? String(value) : null;
+        };
+        const firstCell = (row, keys) => {
+          for (const k of keys) {
+            const v = cell(row, k);
+            if (v != null) return v;
+          }
+          return null;
         };
 
         const rowsByLoginId = new Map();
         rawRows.forEach((row) => {
-          const loginId = normalizeArchitectId(cell(row, 'LOGINID') || row['Login ID'] || row.loginid);
-          const mobileNo = normalizeMobileNumber(cell(row, 'MOBILENO') || row['Mobile No'] || row.mobileno);
+          const loginId = normalizeArchitectId(firstCell(row, LOGIN_KEYS));
+          const mobileNo = normalizeMobileNumber(firstCell(row, MOBILE_KEYS));
           if (!loginId) return;
 
           rowsByLoginId.set(loginId, {
@@ -960,6 +993,13 @@ const runClaimProcessor = async () => {
         return;
       }
       // =========================================================================
+
+      // Tower SKUs earn no commission in the NCR branch. Applied after the
+      // lookup-miss check above so these rows are saved at 0, not dropped.
+      const claimBranch = claim.distributor_name ? claim.distributor_name.toString().trim() : '';
+      if (/^NCR$/i.test(claimBranch) && /TOWER/i.test(fileProductCode)) {
+        unitRatePrice = 0;
+      }
 
       const eligibleQty = parseFloat(claim.approved_qty || 0);
       const calculatedPayoutValue = eligibleQty * unitRatePrice; // 0 for Nature's Signature
