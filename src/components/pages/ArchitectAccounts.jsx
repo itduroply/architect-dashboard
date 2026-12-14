@@ -358,7 +358,7 @@ const ArchitectAccounts = () => {
       }
 
       const thisAccountId = extractArchitectId(architectName);
-      const leadColumns = 'lead_id, address, landmark, city, district, state, pincode, linked_architect';
+      const leadColumns = 'lead_id, address, landmark, city, district, state, pincode, linked_architect, lead_status, lead_created_by';
       const leadKey = (row) => String(row.lead_id || '').trim();
       const ownLeadIds = [...new Set((data || []).map(leadKey).filter(Boolean))];
 
@@ -383,6 +383,9 @@ const ArchitectAccounts = () => {
       // Leads the Lead Master now links to this architect, whose claims sit under
       // another architect on the ledger (transferred in).
       let ledgerRows = data || [];
+      // Leads the Lead Master links to this architect right now. Kept so leads
+      // without any counted claim can still be listed below.
+      let currentlyLinkedLeadRows = [];
       if (view === 'active') {
         const { data: linkedLeadRows, error: linkedError } = await supabase
           .from('leads_master')
@@ -396,6 +399,8 @@ const ArchitectAccounts = () => {
             .filter(Boolean)
         )];
         addLeadRows(linkedLeadRows);
+        currentlyLinkedLeadRows = (linkedLeadRows || [])
+          .filter(row => extractArchitectId(String(row.linked_architect || '').trim()) === thisAccountId);
         for (let i = 0; i < receivedLeadIds.length; i += 200) {
           const { data: receivedRows, error: receivedError } = await supabase
             .from('commission_ledger')
@@ -536,6 +541,40 @@ const ArchitectAccounts = () => {
       const leadsList = Object.values(grouped)
         .map(lead => ({ ...lead, products: Object.values(lead.products) }))
         .sort((a, b) => b.totalPayout - a.totalPayout);
+
+      // A lead linked to this architect with no counted sheets is still listed,
+      // at 0 sheets, so every linked lead shows. The label says why it has none.
+      const ledgerLeadIdSet = new Set(ledgerRows.map(leadKey).filter(Boolean));
+      const listedLeadIds = new Set(leadsList.map(lead => lead.leadId));
+      currentlyLinkedLeadRows.forEach(row => {
+        const leadId = leadKey(row);
+        if (!leadId || listedLeadIds.has(leadId)) return;
+        if (PRIMARY_ARCHITECT_BY_LEAD[leadId] && PRIMARY_ARCHITECT_BY_LEAD[leadId] !== thisAccountId) return;
+        listedLeadIds.add(leadId);
+        const addressInfo = leadAddressMap[leadId] || row;
+        leadsList.push({
+          leadId,
+          transferredTo: '',
+          transferredAt: '',
+          receivedFrom: [],
+          receivedAt: '',
+          dgoName: getDgoNameFromLeadCreatedBy(row.lead_created_by),
+          dgoMobile: '',
+          address: addressInfo.address || '',
+          landmark: addressInfo.landmark || '',
+          city: addressInfo.city || '',
+          district: addressInfo.district || '',
+          state: addressInfo.state || '',
+          pincode: addressInfo.pincode || '',
+          totalPayout: 0,
+          totalSheets: 0,
+          products: [],
+          leadStatus: String(row.lead_status || '').trim(),
+          noSheetsReason: ledgerLeadIdSet.has(leadId)
+            ? 'Claims not counted (before cutoff or 0 sheets)'
+            : 'No approved claim yet',
+        });
+      });
 
       // Mapped ISR comes from the Master Architect upload, matched on the
       // account number that prefixes architect_name ("2604000311 | Name").
@@ -1468,15 +1507,26 @@ const ArchitectAccounts = () => {
     return matchesSearch && matchesElig && matchesStatus && matchesPencil && matchesBranch;
   });
 
+  // With no branch or date filter, the only gap between an architect's ledger
+  // sheets and the sheets shown is the cutoff-branch rule (product lines last
+  // approved before the cutoff stay hidden, as on the architect dashboard).
+  const noSliceFilter = !filters.branch && !filters.startDate && !filters.endDate;
+
   const kpi = filteredArchitects.reduce((acc, row) => {
     acc.totalArchitects++;
+    if (noSliceFilter) {
+      acc.cutoffHiddenSheets += Math.max(0, (row.total_sheets || 0) - getBranchSheets(row));
+    }
     if (row.isEligible) {
       acc.eligible++;
       acc.totalSheets += getBranchSheets(row);
     } else {
       acc.notEligible++;
+      // Blocked sheets are kept out of Total Sheets but shown in their own
+      // card, so Total + Blocked still adds up to the ledger.
+      acc.blockedSheets += getBranchSheets(row);
     }
-    
+
     acc.commissionPool += getBranchPayout(row);
     acc.totalCredited += row.credited_amount || 0;
     acc.balanceDue += row.balance_due || 0;
@@ -1489,6 +1539,8 @@ const ArchitectAccounts = () => {
     totalCredited: 0,
     balanceDue: 0,
     totalSheets: 0,
+    blockedSheets: 0,
+    cutoffHiddenSheets: 0,
   });
 
   // KPIs above stay across both tabs; the table shows only the open tab.
@@ -1669,6 +1721,11 @@ const ArchitectAccounts = () => {
                           <div style={{ minWidth: '220px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                               <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>Lead #{lead.leadId}</div>
+                              {lead.noSheetsReason && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', borderRadius: '999px', padding: '3px 10px', fontSize: '11px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                  {lead.noSheetsReason}{lead.leadStatus ? ` · ${lead.leadStatus}` : ''}
+                                </span>
+                              )}
                               {showNsStatus && (
                                 <span
                                   title="This site has Nature's Signature sheets"
@@ -1753,7 +1810,7 @@ const ArchitectAccounts = () => {
                                 ₹{lead.totalPayout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </div>
                             </div>
-                            <button
+                            {!lead.noSheetsReason && <button
                               onClick={() => toggleLeadExpanded(lead.leadId)}
                               style={{
                                 background: '#0f172a', color: '#ffffff', border: 'none', borderRadius: '20px',
@@ -1762,7 +1819,7 @@ const ArchitectAccounts = () => {
                               }}
                             >
                               {isExpanded ? 'Hide' : 'View'} <span style={{ fontSize: '10px' }}>{isExpanded ? '▲' : '▼'}</span>
-                            </button>
+                            </button>}
                           </div>
                         </div>
 
@@ -2301,6 +2358,20 @@ const ArchitectAccounts = () => {
           <div className="kpi-lbl" style={{ fontSize: '11px', color: '#6b7280', textTransform: 'uppercase', fontWeight: 500 }}>Total Sheets</div>
           <div className="kpi-val" style={{ fontSize: '18px', fontWeight: 700, color: '#111827', margin: '4px 0' }}>
             {kpi.totalSheets?.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+          </div>
+        </div>
+
+        <div className="kpi" style={{ flex: '1 1 110px', minWidth: 0, border: '1px solid #e8b0b0', padding: '12px 14px', borderRadius: '6px', background: '#fef2f2' }}>
+          <div className="kpi-lbl" style={{ fontSize: '11px', color: '#991b1b', textTransform: 'uppercase', fontWeight: 500 }}>Blocked Sheets</div>
+          <div className="kpi-val" style={{ fontSize: '18px', fontWeight: 700, color: '#dc2626', margin: '4px 0' }}>
+            {kpi.blockedSheets.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+          </div>
+        </div>
+
+        <div className="kpi" title={`Cutoff branches: product lines last approved before ${CLAIM_CUTOFF_LABEL} are hidden, as on the architect dashboard. Shown only with no branch or date filter.`} style={{ flex: '1 1 110px', minWidth: 0, border: '1px solid #f3d19c', padding: '12px 14px', borderRadius: '6px', background: '#fffbeb' }}>
+          <div className="kpi-lbl" style={{ fontSize: '11px', color: '#92400e', textTransform: 'uppercase', fontWeight: 500 }}>Before Cutoff (Hidden)</div>
+          <div className="kpi-val" style={{ fontSize: '18px', fontWeight: 700, color: '#b45309', margin: '4px 0' }}>
+            {noSliceFilter ? kpi.cutoffHiddenSheets.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '—'}
           </div>
         </div>
 

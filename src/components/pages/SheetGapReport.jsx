@@ -284,7 +284,7 @@ export default function SheetGapReport() {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [lostLeadSheets, setLostLeadSheets] = useState(0);
+  const [, setLostLeadSheets] = useState(0);
   const [, setReconciliation] = useState({
     approvedSheets: 0,
     ledgerSheets: 0,
@@ -428,10 +428,13 @@ export default function SheetGapReport() {
           approvedSheets - ledgerSheets
         );
 
-        if (hasPrice && missingSheets <= 0) return [];
+        // Only sheets that are really missing from the ledger are uncounted.
+        // A claim already in the ledger is counted on Architect Accounts even
+        // when its SKU has no master price; listing it here too counted the
+        // same sheets twice, so Counted + Uncounted overshot the claim total.
+        if (missingSheets <= 0) return [];
 
-        const gapSheets =
-          missingSheets > 0 ? missingSheets : approvedSheets;
+        const gapSheets = missingSheets;
 
         // A Lost lead is dropped by the claim processor by design. Keep it in
         // this diagnostic report, however, so the full gap can be traced back
@@ -460,6 +463,9 @@ export default function SheetGapReport() {
             productSku:
               productSku || 'Blank product code',
             sheets: gapSheets,
+            // Why the claim processor left it out: no master price for the
+            // SKU, or the ledger holds fewer sheets than the claim file.
+            priceMissing: !hasPrice,
           },
         ];
       });
@@ -575,10 +581,16 @@ export default function SheetGapReport() {
     );
   }, [rows, search]);
 
+  // LOST-lead sheets are never counted by design, so they are kept out of the
+  // Uncounted total and shown as their own figure beside it.
   const totals = useMemo(
     () => ({
       sheets: filteredRows.reduce(
-        (sum, row) => sum + row.sheets,
+        (sum, row) => (row.lostLeadExclusion ? sum : sum + row.sheets),
+        0
+      ),
+      lostSheets: filteredRows.reduce(
+        (sum, row) => (row.lostLeadExclusion ? sum + row.sheets : sum),
         0
       ),
       architects: new Set(
@@ -748,9 +760,9 @@ export default function SheetGapReport() {
               >
                 {totals.sheets.toLocaleString('en-IN')}
               </strong>
-              {lostLeadSheets > 0 && (
+              {totals.lostSheets > 0 && (
                 <span style={{ color: '#b45309', fontSize: 11, fontWeight: 700 }}>
-                  Includes {lostLeadSheets.toLocaleString('en-IN')} lost-lead sheets
+                  + {totals.lostSheets.toLocaleString('en-IN')} lost-lead sheets (not counted)
                 </span>
               )}
             </div>
