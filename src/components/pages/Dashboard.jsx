@@ -420,8 +420,6 @@ export default function DashboardPage() {
     document.body.removeChild(downloadAnchor);
   };
 
-  const eligibleArchitectsOnly = architectsList.filter(arch => arch?.isEligible);
-  const topTenEarners = eligibleArchitectsOnly.slice(0, 10);
   const PIE_COLORS = ['#d3201f', '#1d1919', '#c9a46a', '#8fa99a'];
 
   const displayedSkuData = skuBusinessData.slice(0, skuLimit);
@@ -685,31 +683,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-      </div>
-
-      {/* Top Performance Leaders Grid Cards */}
-      <div className="pm-card pm-leaders">
-        <div className="pm-ch-title">Top 10 Performance Leaders</div>
-        <div className="pm-ch-sub">Highest commission earners (Ineligible profiles excluded completely)</div>
-
-        <div className="pm-leader-grid">
-          {loading ? (
-            <div className="pm-empty" style={{ gridColumn: '1/-1' }}>Organizing active ranks...</div>
-          ) : topTenEarners.length === 0 ? (
-            <div className="pm-empty" style={{ gridColumn: '1/-1' }}>No calculated partner loops</div>
-          ) : (
-            topTenEarners.map((arch, index) => (
-              <div key={index} className="pm-leader">
-                <div className={`pm-rank ${index < 3 ? `pm-rank-${index + 1}` : ''}`}>{index + 1}</div>
-                <div className="pm-leader-main">
-                  <div className="pm-leader-name">{arch?.architect_name}</div>
-                  <div className="pm-leader-id">ID: {arch?.architect_id}</div>
-                </div>
-                <div className="pm-leader-amt">₹{(arch?.commission_earned || 0).toLocaleString('en-IN')}</div>
-              </div>
-            ))
-          )}
-        </div>
       </div>
 
       {/* Main Table Matrix Component */}

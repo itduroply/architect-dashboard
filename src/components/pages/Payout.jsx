@@ -22,8 +22,8 @@ export default function PayoutRequestsTable() {
   const [activeFilter, setActiveFilter] = useState('Pending'); 
   
   // Date Filtering States for 'Paid' Tab
-  const [dateFilterPreset, setDateFilterPreset] = useState('all'); // 'all', '3months', '6months', '12months', 'custom'
-  const [selectedMonth, setSelectedMonth] = useState(''); 
+  const [dateFilterPreset] = useState('all'); // 'all', '3months', '6months', '12months', 'custom'
+  const [selectedMonth] = useState('');
   
   // Ventura Paid Remittance tab
   const [venturaRows, setVenturaRows] = useState([]);
@@ -31,6 +31,13 @@ export default function PayoutRequestsTable() {
   const [venturaError, setVenturaError] = useState(null);
   const [venturaUploading, setVenturaUploading] = useState(false);
   const [venturaMonth, setVenturaMonth] = useState('all'); // 'all' or 'YYYY-MM'
+
+  // Influencer Scheme paid lines (Paid Remittances tab), stored in archtect_paid_remitance
+  const [influencerRows, setInfluencerRows] = useState([]);
+  const [influencerLoading, setInfluencerLoading] = useState(false);
+  const [influencerError, setInfluencerError] = useState(null);
+  const [influencerUploading, setInfluencerUploading] = useState(false);
+  const [influencerBranch, setInfluencerBranch] = useState('all'); // 'all' or a branch (sheet STATE)
 
   // Selection States for Batch Actions
   const [selectedIds, setSelectedIds] = useState([]);
@@ -254,12 +261,131 @@ export default function PayoutRequestsTable() {
     }
   };
 
+  const fetchInfluencerRows = async () => {
+    try {
+      setInfluencerLoading(true);
+      setInfluencerError(null);
+      const { data, error: influencerFetchError } = await supabase
+        .from('archtect_paid_remitance')
+        .select('id, sr_no, state, location, name_as_per_pan, pan_card, mobile_no, net_payable, dealer_name, kyc_verification, scheme_period')
+        .order('id', { ascending: true });
+      if (influencerFetchError) throw influencerFetchError;
+      setInfluencerRows(data || []);
+    } catch (err) {
+      setInfluencerError(err.message);
+    } finally {
+      setInfluencerLoading(false);
+    }
+  };
+
+  // Reads the "INFLUENCERS SCHEME" sheet. STATE is the branch; REMARK is ignored.
+  // Lines already uploaded (same scheme period, PAN, name, dealer and net payable) are skipped.
+  const handleInfluencerUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      setInfluencerUploading(true);
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const norm = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const clean = (v) => {
+        const text = String(v ?? '').replace(/\s+/g, ' ').trim();
+        return text === '' || text.toUpperCase() === '#N/A' ? null : text;
+      };
+
+      const parsed = [];
+      for (const sheetName of workbook.SheetNames) {
+        const grid = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: true, defval: '' });
+        const headerIdx = grid.findIndex(r => r.some(c => norm(c).startsWith('name as per pan')));
+        if (headerIdx < 0) continue;
+
+        // Title line, e.g. "INFLUENCERS SCHEME | April to Aug| 2026-27" -> "April to Aug | 2026-27"
+        const titleCell = grid.slice(0, headerIdx).flat().find(c => norm(c).includes('scheme'));
+        const schemePeriod = titleCell
+          ? String(titleCell).split('|').slice(1).map(s => s.trim()).filter(Boolean).join(' | ') || String(titleCell).trim()
+          : null;
+
+        const header = grid[headerIdx].map(norm);
+        const col = (pred) => header.findIndex(pred);
+        const cSr = col(h => h.startsWith('sr'));
+        const cState = col(h => h.startsWith('state') || h.startsWith('branch'));
+        const cLocation = col(h => h.startsWith('location'));
+        const cName = col(h => h.startsWith('name as per pan'));
+        const cPan = col(h => h.startsWith('pan'));
+        const cMobile = col(h => h.startsWith('mobile'));
+        const cNet = col(h => h.startsWith('net payable'));
+        const cDealer = col(h => h.startsWith('dealer'));
+        const cKyc = col(h => h.startsWith('kyc'));
+        if (cNet < 0) {
+          throw new Error(`Missing NET PAYABLE column in sheet "${sheetName}".`);
+        }
+
+        for (const r of grid.slice(headerIdx + 1)) {
+          const name = clean(r[cName]);
+          const net = toNumber(r[cNet]);
+          if (!name || norm(name) === 'total' || net === null || r[cNet] === '') continue;
+          parsed.push({
+            sr_no: cSr >= 0 ? (toNumber(r[cSr]) ?? null) : null,
+            state: cState >= 0 ? clean(r[cState]) : null,
+            location: cLocation >= 0 ? clean(r[cLocation]) : null,
+            name_as_per_pan: name,
+            pan_card: cPan >= 0 ? (clean(r[cPan]) || '').toUpperCase() || null : null,
+            mobile_no: cMobile >= 0 ? clean(r[cMobile]) : null,
+            net_payable: net,
+            dealer_name: cDealer >= 0 ? clean(r[cDealer]) : null,
+            kyc_verification: cKyc >= 0 ? clean(r[cKyc]) : null,
+            scheme_period: schemePeriod
+          });
+        }
+      }
+      if (parsed.length === 0) {
+        throw new Error(`No data rows found. The sheet needs a header row with NAME AS PER PAN and NET PAYABLE (sheets: ${workbook.SheetNames.join(', ')}).`);
+      }
+
+      const lineKey = (x) => [x.scheme_period, x.pan_card, x.name_as_per_pan, x.dealer_name, Number(x.net_payable)]
+        .map(v => String(v ?? '').toLowerCase()).join('|');
+
+      const { data: existing, error: existingError } = await supabase
+        .from('archtect_paid_remitance')
+        .select('scheme_period, pan_card, name_as_per_pan, dealer_name, net_payable');
+      if (existingError) throw existingError;
+      const seen = new Set((existing || []).map(lineKey));
+
+      const fresh = [];
+      parsed.forEach(p => {
+        const key = lineKey(p);
+        if (seen.has(key)) return;
+        seen.add(key);
+        fresh.push(p);
+      });
+
+      if (fresh.length > 0) {
+        const { error: insertError } = await supabase.from('archtect_paid_remitance').insert(fresh);
+        if (insertError) throw insertError;
+      }
+
+      const skipped = parsed.length - fresh.length;
+      setSnackbar({
+        show: true,
+        message: `Uploaded ${fresh.length} influencer lines${skipped ? `, skipped ${skipped} already uploaded` : ''}.`
+      });
+      setTimeout(() => setSnackbar({ show: false, message: '' }), 4000);
+      await fetchInfluencerRows();
+    } catch (err) {
+      setWarningModal({ isOpen: true, title: 'Influencer Upload Failed', message: err.message });
+    } finally {
+      setInfluencerUploading(false);
+    }
+  };
+
   useEffect(() => {
     fetchPayoutRequests();
   }, []);
 
   useEffect(() => {
     if (activeFilter === 'Ventura') fetchVenturaRows();
+    if (activeFilter === 'Paid') fetchInfluencerRows();
   }, [activeFilter]);
 
   useEffect(() => {
@@ -344,6 +470,13 @@ export default function PayoutRequestsTable() {
   const venturaTotalPercent = venturaTotalContribution > 0
     ? (venturaTotalPayout / venturaTotalContribution) * 100
     : null;
+
+  // Influencer Scheme: branch = sheet STATE column. Default shows all branches.
+  const influencerBranches = [...new Set(influencerRows.map(r => r.state).filter(Boolean))].sort();
+  const influencerVisibleRows = influencerBranch === 'all'
+    ? influencerRows
+    : influencerRows.filter(r => r.state === influencerBranch);
+  const influencerTotalPayable = influencerVisibleRows.reduce((sum, r) => sum + (Number(r.net_payable) || 0), 0);
 
   // KPI Calculations
   const aggregateTransferred = payouts
@@ -665,7 +798,7 @@ export default function PayoutRequestsTable() {
     <div className="centered-ledger-wrapper">
       <style>{`
         .centered-ledger-wrapper {
-          width: 140%;
+          width: 100%;
           max-width: 1150px;
           margin: 2rem auto;
           padding: 0 1.5rem;
@@ -861,6 +994,46 @@ export default function PayoutRequestsTable() {
           width: 100%;
           border-radius: 8px;
         }
+        .influencer-section {
+          margin-top: 0.5rem;
+        }
+        .influencer-section-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-end;
+          gap: 1rem;
+          flex-wrap: wrap;
+          margin-bottom: 1rem;
+        }
+        .influencer-section-title {
+          font-size: 1.15rem;
+          font-weight: 700;
+          color: #2a1a0f;
+          margin: 0 0 0.3rem 0;
+        }
+        .influencer-section-sub {
+          font-size: 0.8rem;
+          font-weight: 600;
+          color: #8c7662;
+          margin: 0;
+        }
+        .influencer-scroller {
+          max-height: 560px;
+          overflow-y: auto;
+          border: 1px solid #eaddcc;
+        }
+        .influencer-scroller thead th {
+          position: sticky;
+          top: 0;
+          z-index: 1;
+          background: #f3f0ed;
+        }
+        .influencer-scroller .influencer-total-row td {
+          position: sticky;
+          bottom: 0;
+          background: #fdfaf5;
+          border-top: 2px solid #eaddcc;
+        }
         table.clean-ledger-table {
           width: 100%;
           border-collapse: collapse;
@@ -1040,7 +1213,7 @@ export default function PayoutRequestsTable() {
           </div>
         )}
 
-        {!loading && !error && activeFilter !== 'Ventura' && (
+        {!loading && !error && activeFilter === 'Pending' && (
           <section className="quick-metrics">
             {activeFilter !== 'Paid' && (
               <div className="metric-tile">
@@ -1094,37 +1267,9 @@ export default function PayoutRequestsTable() {
                   Ventura Paid Remittance
                 </button>
               </div>
-
-              {/* Date Filter Controls in Paid Tab */}
-              {activeFilter === 'Paid' && (
-                <div className="date-filter-group">
-                  <Calendar size={15} style={{ color: '#8a683e' }} />
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#8c7662', textTransform: 'uppercase' }}>Period:</span>
-                  <select 
-                    value={dateFilterPreset} 
-                    onChange={(e) => setDateFilterPreset(e.target.value)}
-                    className="filter-select-element"
-                  >
-                    <option value="all">All Time</option>
-                    <option value="3months">Last 3 Months</option>
-                    <option value="6months">Last 6 Months</option>
-                    <option value="12months">Last 12 Months</option>
-                    <option value="custom">Specific Month</option>
-                  </select>
-
-                  {dateFilterPreset === 'custom' && (
-                    <input 
-                      type="month" 
-                      value={selectedMonth} 
-                      onChange={(e) => setSelectedMonth(e.target.value)}
-                      className="month-input-element"
-                    />
-                  )}
-                </div>
-              )}
             </div>
 
-            <div className="controls-right-group" style={{ display: activeFilter === 'Ventura' ? 'none' : 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div className="controls-right-group" style={{ display: activeFilter === 'Pending' ? 'flex' : 'none', alignItems: 'center', gap: '0.75rem' }}>
               {/* Unified Excel Export Dropdown */}
               <div className="excel-dropdown-wrapper">
                 <FileSpreadsheet size={15} style={{ color: '#fdfaf5', marginLeft: '0.2rem' }} />
@@ -1249,7 +1394,7 @@ export default function PayoutRequestsTable() {
           </>
         )}
 
-        {activeFilter === 'Ventura' ? null : loading ? (
+        {activeFilter !== 'Pending' ? null : loading ? (
           <div className="status-center">
             <Loader2 className="spin-icon" size={24} style={{ marginBottom: '0.5rem' }} />
             <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>Syncing with upstream database...</div>
@@ -1366,6 +1511,111 @@ export default function PayoutRequestsTable() {
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && !error && activeFilter === 'Paid' && (
+          <div className="influencer-section">
+            <div className="influencer-section-head">
+              <div>
+                <h3 className="influencer-section-title">Influencer Scheme Payouts</h3>
+                <p className="influencer-section-sub">
+                  {influencerVisibleRows.length} lines · Net Payable {formatAmount(influencerTotalPayable)}
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <div className="date-filter-group">
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#8c7662', textTransform: 'uppercase' }}>Branch:</span>
+                  <select
+                    value={influencerBranch}
+                    onChange={(e) => setInfluencerBranch(e.target.value)}
+                    className="filter-select-element"
+                  >
+                    <option value="all">All Branches</option>
+                    {influencerBranches.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+                <label
+                  className="btn-bulk-execute"
+                  style={{ opacity: influencerUploading ? 0.6 : 1, pointerEvents: influencerUploading ? 'none' : 'auto' }}
+                >
+                  {influencerUploading ? <Loader2 size={14} className="spin-icon" /> : <Upload size={14} />}
+                  {influencerUploading ? 'Uploading...' : 'Upload Influencer Excel'}
+                  <input type="file" accept=".xlsx,.xls,.csv" onChange={handleInfluencerUpload} style={{ display: 'none' }} />
+                </label>
+              </div>
+            </div>
+
+            {influencerError && (
+              <div className="error-toast">
+                <AlertCircle size={18} />
+                <span><strong>Sync Error:</strong> {influencerError}</span>
+              </div>
+            )}
+
+            {influencerLoading ? (
+              <div className="status-center">
+                <Loader2 className="spin-icon" size={24} style={{ marginBottom: '0.5rem' }} />
+                <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>Syncing with upstream database...</div>
+              </div>
+            ) : (
+              <div className="table-view-scroller influencer-scroller">
+                <table className="clean-ledger-table" style={{ minWidth: '1250px' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'center' }}>Sr. No</th>
+                      <th>Branch</th>
+                      <th>Location</th>
+                      <th>Name as per PAN</th>
+                      <th>PAN Card</th>
+                      <th>Mobile No</th>
+                      <th style={{ textAlign: 'right' }}>Net Payable</th>
+                      <th>Dealer Name</th>
+                      <th>KYC Verification</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {influencerVisibleRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="status-center">
+                          No influencer scheme records found.
+                        </td>
+                      </tr>
+                    ) : (
+                      <>
+                        {influencerVisibleRows.map((row, i) => (
+                          <tr key={row.id}>
+                            <td style={{ textAlign: 'center' }}>{row.sr_no ?? i + 1}</td>
+                            <td>{row.state || 'N/A'}</td>
+                            <td>{row.location || 'N/A'}</td>
+                            <td>
+                              <div className="architect-profile">
+                                <User size={15} style={{ opacity: 0.5, color: '#8c7662' }} />
+                                <span>{row.name_as_per_pan}</span>
+                              </div>
+                            </td>
+                            <td><span className="identity-badge">{row.pan_card || 'N/A'}</span></td>
+                            <td><span className="mobile-number">{row.mobile_no || 'N/A'}</span></td>
+                            <td style={{ textAlign: 'right' }}>
+                              <span className="amount-display" style={{ color: '#059669' }}>{formatAmount(row.net_payable)}</span>
+                            </td>
+                            <td>{row.dealer_name || 'N/A'}</td>
+                            <td>{row.kyc_verification || 'N/A'}</td>
+                          </tr>
+                        ))}
+                        <tr className="influencer-total-row">
+                          <td colSpan={6} style={{ fontWeight: 800, color: '#2a1a0f' }}>Total</td>
+                          <td style={{ textAlign: 'right', fontWeight: 800, color: '#059669' }}>{formatAmount(influencerTotalPayable)}</td>
+                          <td colSpan={2}></td>
+                        </tr>
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
