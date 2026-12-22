@@ -18,6 +18,27 @@ import * as XLSX from 'xlsx';
 const NO_BRANCH = '__none__';
 const accountKey = (value) => String(value ?? '').trim();
 
+// Looks up each architect's branch (master_architect.dealer) by account number.
+// Runs on its own: if it fails, the payout list still works and the branch shows as N/A.
+const loadArchitectBranches = async (rows) => {
+  const accounts = [...new Set(rows.map(r => accountKey(r.account_identity)).filter(Boolean))];
+  const map = {};
+  const chunk = 200;
+  for (let i = 0; i < accounts.length; i += chunk) {
+    const { data, error } = await supabase
+      .from('master_architect')
+      .select('account_number, dealer')
+      .in('account_number', accounts.slice(i, i + chunk));
+    if (error) throw error;
+    (data || []).forEach(m => {
+      const key = accountKey(m.account_number);
+      const branch = String(m.dealer || '').trim();
+      if (key && branch && !map[key]) map[key] = branch;
+    });
+  }
+  return map;
+};
+
 export default function PayoutRequestsTable() {
   const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -125,36 +146,13 @@ export default function PayoutRequestsTable() {
       });
 
       setPayouts(structuredPayouts);
-      fetchArchitectBranches(structuredPayouts);
+      loadArchitectBranches(structuredPayouts)
+        .then(setBranchByAccount)
+        .catch(err => console.error('Failed to load architect branches:', err.message));
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  // Looks up each architect's branch (master_architect.dealer) by account number.
-  // Runs on its own: if it fails, the payout list still works and the branch shows as N/A.
-  const fetchArchitectBranches = async (rows) => {
-    try {
-      const accounts = [...new Set(rows.map(r => accountKey(r.account_identity)).filter(Boolean))];
-      const map = {};
-      const chunk = 200;
-      for (let i = 0; i < accounts.length; i += chunk) {
-        const { data, error: branchError } = await supabase
-          .from('master_architect')
-          .select('account_number, dealer')
-          .in('account_number', accounts.slice(i, i + chunk));
-        if (branchError) throw branchError;
-        (data || []).forEach(m => {
-          const key = accountKey(m.account_number);
-          const branch = String(m.dealer || '').trim();
-          if (key && branch && !map[key]) map[key] = branch;
-        });
-      }
-      setBranchByAccount(map);
-    } catch (err) {
-      console.error('Failed to load architect branches:', err.message);
     }
   };
 
