@@ -15,12 +15,19 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
+const NO_BRANCH = '__none__';
+const accountKey = (value) => String(value ?? '').trim();
+
 export default function PayoutRequestsTable() {
   const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('Pending'); 
-  
+  const [activeFilter, setActiveFilter] = useState('Pending');
+
+  // Pending Settlements: architect branch (master_architect.dealer, matched on account number)
+  const [branchByAccount, setBranchByAccount] = useState({});
+  const [pendingBranch, setPendingBranch] = useState('all'); // 'all', a branch, or NO_BRANCH
+
   // Date Filtering States for 'Paid' Tab
   const [dateFilterPreset] = useState('all'); // 'all', '3months', '6months', '12months', 'custom'
   const [selectedMonth] = useState('');
@@ -118,12 +125,40 @@ export default function PayoutRequestsTable() {
       });
 
       setPayouts(structuredPayouts);
+      fetchArchitectBranches(structuredPayouts);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  // Looks up each architect's branch (master_architect.dealer) by account number.
+  // Runs on its own: if it fails, the payout list still works and the branch shows as N/A.
+  const fetchArchitectBranches = async (rows) => {
+    try {
+      const accounts = [...new Set(rows.map(r => accountKey(r.account_identity)).filter(Boolean))];
+      const map = {};
+      const chunk = 200;
+      for (let i = 0; i < accounts.length; i += chunk) {
+        const { data, error: branchError } = await supabase
+          .from('master_architect')
+          .select('account_number, dealer')
+          .in('account_number', accounts.slice(i, i + chunk));
+        if (branchError) throw branchError;
+        (data || []).forEach(m => {
+          const key = accountKey(m.account_number);
+          const branch = String(m.dealer || '').trim();
+          if (key && branch && !map[key]) map[key] = branch;
+        });
+      }
+      setBranchByAccount(map);
+    } catch (err) {
+      console.error('Failed to load architect branches:', err.message);
+    }
+  };
+
+  const branchOfPayout = (row) => branchByAccount[accountKey(row.account_identity)] || '';
 
   // Ventura paid remittances live in their own table and are loaded only when that tab opens
   const fetchVenturaRows = async () => {
@@ -388,9 +423,10 @@ export default function PayoutRequestsTable() {
     if (activeFilter === 'Paid') fetchInfluencerRows();
   }, [activeFilter]);
 
+  // Clear checked rows when the tab or branch changes, so a bulk ledger never includes hidden rows
   useEffect(() => {
     setSelectedIds([]);
-  }, [activeFilter]);
+  }, [activeFilter, pendingBranch]);
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
@@ -426,6 +462,11 @@ export default function PayoutRequestsTable() {
     const matchesTab = activeFilter === 'Paid' ? isRowPaid : !isRowPaid;
 
     if (!matchesTab) return false;
+
+    if (activeFilter === 'Pending' && pendingBranch !== 'all') {
+      const branch = branchOfPayout(row);
+      if (pendingBranch === NO_BRANCH ? branch !== '' : branch !== pendingBranch) return false;
+    }
 
     if (activeFilter === 'Paid') {
       const dateToUse = row.done_payment_date || row.created_at;
@@ -471,6 +512,11 @@ export default function PayoutRequestsTable() {
     ? (venturaTotalPayout / venturaTotalContribution) * 100
     : null;
 
+  // Branch options for Pending Settlements, from the pending rows only
+  const pendingRows = payouts.filter(p => p.status.toLowerCase() !== 'paid');
+  const pendingBranches = [...new Set(pendingRows.map(branchOfPayout).filter(Boolean))].sort();
+  const pendingHasNoBranch = pendingRows.some(r => !branchOfPayout(r));
+
   // Influencer Scheme: branch = sheet STATE column. Default shows all branches.
   const influencerBranches = [...new Set(influencerRows.map(r => r.state).filter(Boolean))].sort();
   const influencerVisibleRows = influencerBranch === 'all'
@@ -504,23 +550,36 @@ export default function PayoutRequestsTable() {
     }
 
     const headers = [
-      "Transaction ID", 
-      "Architect Partner", 
-      "Remittance Destination", 
-      "Amount (INR)", 
-      "Status", 
-      "Payment Date", 
-      "Mobile Number"
+      "Sr. No",
+      "Architect Name",
+      "Account Number",
+      "Branch",
+      "Amount (INR)",
+      "Status",
+      "Payout Request Date",
+      "Mobile Number",
+      "Bank Name",
+      "Bank Account Number",
+      "IFSC Code",
+      "PAN Number",
+      "Recipient Name",
+      "Relation",
+      "Payment Date"
     ];
 
-    const rows = dataList.map(row => [
-      `"${row.id || ''}"`,
+    const rows = dataList.map((row, index) => [
+      index + 1,
       `"${(row.architect_name || '').replace(/"/g, '""')}"`,
       `"${(row.account_identity || '').replace(/"/g, '""')}"`,
+      `"${(branchOfPayout(row) || 'N/A').replace(/"/g, '""')}"`,
       row.payout_amount || 0,
       `"${row.status || ''}"`,
-      `"${formatDate(row.done_payment_date || row.created_at)}"`,
-      `"${row.mobile_no || ''}"`
+      `"${formatDate(row.created_at)}"`,
+      `"${row.mobile_no || ''}"`,
+      // Bank details are not stored in the database yet: blank columns to fill in Excel
+      '""', '""', '""', '""', '""', '""',
+      // Payment date only once the remittance is Paid
+      `"${row.status === 'Paid' && row.done_payment_date ? formatDate(row.done_payment_date) : ''}"`
     ]);
 
     if (includeAggregatedSummary) {
@@ -529,6 +588,7 @@ export default function PayoutRequestsTable() {
       rows.push([
         '"SUMMARY"',
         '"AGGREGATED TRANSFER TOTAL"',
+        '""',
         '""',
         totalAmount,
         '""',
@@ -1231,7 +1291,7 @@ export default function PayoutRequestsTable() {
                   : 'Total Pending Allocation'}
               </p>
               <h3 className="metric-stat" style={{ color: activeFilter === 'Paid' ? '#059669' : '#2a1a0f' }}>
-                {formatAmount(activeFilter === 'Paid' ? filteredTotalAllocation : pendingAllocation)}
+                {formatAmount(activeFilter === 'Paid' || pendingBranch !== 'all' ? filteredTotalAllocation : pendingAllocation)}
               </h3>
             </div>
 
@@ -1270,6 +1330,21 @@ export default function PayoutRequestsTable() {
             </div>
 
             <div className="controls-right-group" style={{ display: activeFilter === 'Pending' ? 'flex' : 'none', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="date-filter-group">
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#8c7662', textTransform: 'uppercase' }}>Branch:</span>
+                <select
+                  value={pendingBranch}
+                  onChange={(e) => setPendingBranch(e.target.value)}
+                  className="filter-select-element"
+                >
+                  <option value="all">All Branches</option>
+                  {pendingBranches.map(b => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                  {pendingHasNoBranch && <option value={NO_BRANCH}>No branch</option>}
+                </select>
+              </div>
+
               {/* Unified Excel Export Dropdown */}
               <div className="excel-dropdown-wrapper">
                 <FileSpreadsheet size={15} style={{ color: '#fdfaf5', marginLeft: '0.2rem' }} />
@@ -1414,10 +1489,12 @@ export default function PayoutRequestsTable() {
                       />
                     </th>
                   )}
-                  <th style={{ width: '22%' }}>Architect Partner</th>
-                  <th style={{ width: '22%' }}>Remittance Destination</th>
+                  {activeFilter === 'Pending' && <th style={{ width: '5%', textAlign: 'center' }}>Sr. No</th>}
+                  <th style={{ width: '16%' }}>Architect Name</th>
+                  {activeFilter === 'Pending' && <th style={{ width: '10%' }}>Branch</th>}
+                  <th style={{ width: '14%' }}>Account Number</th>
                   <th style={{ width: '15%' }}>
-                    {activeFilter === 'Paid' ? 'Transferred Amount' : 'Allocation'}
+                    {activeFilter === 'Paid' ? 'Transferred Amount' : 'Amount'}
                   </th>
                   <th style={{ width: '15%' }}>
                     {activeFilter === 'Paid' ? 'Payment Done Date' : 'Payout Request Date'}
@@ -1430,7 +1507,7 @@ export default function PayoutRequestsTable() {
               <tbody>
                 {filteredPayouts.length === 0 ? (
                   <tr>
-                    <td colSpan={activeFilter === 'Pending' ? 8 : 7} className="status-center">
+                    <td colSpan={activeFilter === 'Pending' ? 10 : 7} className="status-center">
                       No matching {activeFilter.toLowerCase()} settlement records found in the ledger system.
                     </td>
                   </tr>
@@ -1452,12 +1529,18 @@ export default function PayoutRequestsTable() {
                             />
                           </td>
                         )}
+                        {activeFilter === 'Pending' && (
+                          <td style={{ textAlign: 'center' }}>{index + 1}</td>
+                        )}
                         <td>
                           <div className="architect-profile">
                             <User size={15} style={{ opacity: 0.5, color: '#8c7662' }} />
                             <span>{row.architect_name || 'System Unassigned'}</span>
                           </div>
                         </td>
+                        {activeFilter === 'Pending' && (
+                          <td>{branchOfPayout(row) || 'N/A'}</td>
+                        )}
                         <td>
                           <span className="identity-badge">{row.account_identity}</span>
                         </td>

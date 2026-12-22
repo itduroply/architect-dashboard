@@ -65,67 +65,87 @@ body::before {
 #viewLogin {
   position: fixed; inset: 0; z-index: 1000;
   display: flex; align-items: center; justify-content: center;
-  background: #f5f0e8;
+  background:
+    radial-gradient(ellipse 60% 50% at 0% 0%, rgba(211,32,31,.07) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 45% at 100% 100%, rgba(149,22,22,.06) 0%, transparent 60%),
+    #f8f6f6;
   padding: 20px;
 }
 .login-wrap {
-  display: flex; width: 900px; max-width: 100%;
-  min-height: 560px; border-radius: 22px; overflow: hidden;
-  box-shadow: 0 24px 80px rgba(60,40,8,.20), 0 4px 20px rgba(60,40,8,.10);
+  display: flex; width: 920px; max-width: 100%;
+  min-height: 570px; border-radius: 24px; overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #f0e9e9;
+  box-shadow: 0 30px 80px rgba(60,20,20,.14), 0 6px 22px rgba(60,20,20,.07);
 }
+/* LEFT — brand panel (light, red accents, wood-ring artwork) */
 .login-left {
   flex: 1; min-width: 0;
-  background: linear-gradient(155deg, #1d2c10 0%, #0e1908 60%, #1c1208 100%);
+  background: linear-gradient(160deg, #fff7f6 0%, #fdeeed 55%, #fbe4e3 100%);
+  border-right: 1px solid #f3e3e2;
   padding: 52px 48px;
   display: flex; flex-direction: column; justify-content: space-between;
   position: relative; overflow: hidden;
 }
+/* Wood-ring contour lines, same motif as the sidebar */
 .login-left::before {
-  content: 'D+'; position: absolute; bottom: -60px; right: -20px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 220px; font-weight: 700; color: rgba(211,32,31,.07);
-  pointer-events: none; line-height: 1; letter-spacing: -10px;
+  content: ''; position: absolute; right: -140px; bottom: -140px;
+  width: 520px; height: 520px; pointer-events: none;
+  background: repeating-radial-gradient(circle at 50% 50%, transparent 0 13px, rgba(211,32,31,.12) 13px 14px);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 68%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 68%);
 }
+/* Cross-ply edge strip along the base */
 .login-left::after {
-  content: ''; position: absolute; top: -80px; left: -60px;
-  width: 280px; height: 280px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(211,32,31,.12) 0%, transparent 65%);
-  pointer-events: none;
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+  background: repeating-linear-gradient(90deg, #d3201f 0 26px, #951616 26px 30px, #e5524f 30px 56px, #951616 56px 60px);
+  opacity: .85; pointer-events: none;
 }
 .login-brand-icon {
   width: 58px; height: 58px;
-  background: linear-gradient(135deg, #c49e38, #8a5215);
-  border-radius: 14px;
+  background: linear-gradient(135deg, #e5524f 0%, #d3201f 50%, #951616 100%);
+  border-radius: 16px;
   display: flex; align-items: center; justify-content: center;
-  font-family: Georgia, 'Times New Roman', serif; font-size: 27px; font-weight: 700; color: #fff;
-  box-shadow: 0 6px 28px rgba(211,32,31,.50); margin-bottom: 20px; position: relative; z-index: 1;
+  font-family: 'Outfit', sans-serif; font-size: 24px; font-weight: 800; color: #fff;
+  letter-spacing: -.02em;
+  box-shadow: 0 10px 26px rgba(211,32,31,.32), inset 0 1px 0 rgba(255,255,255,.25);
+  margin-bottom: 22px; position: relative; z-index: 1;
 }
 .login-brand-name {
-  font-family: Georgia, 'Times New Roman', serif; font-size: 33px; font-weight: 700;
-  color: #f0e8cc; line-height: 1.15; margin-bottom: 5px; position: relative; z-index: 1;
+  font-family: 'Outfit', sans-serif; font-size: 36px; font-weight: 800;
+  color: #1d1919; line-height: 1.08; letter-spacing: -.03em;
+  margin-bottom: 6px; position: relative; z-index: 1;
 }
 .login-brand-sub {
-  font-size: 10px; color: #c49e38; letter-spacing: .25em;
+  display: inline-block;
+  font-size: 10px; color: #d3201f; letter-spacing: .24em; font-weight: 700;
   text-transform: uppercase; position: relative; z-index: 1;
+  padding: 5px 10px; border-radius: 999px; background: rgba(211,32,31,.08);
 }
-.login-tagline { font-size: 13px; color: #7a7860; line-height: 1.75; margin-top: 14px; position: relative; z-index: 1; }
+.login-tagline { font-size: 13px; color: #6b6363; line-height: 1.75; margin-top: 16px; position: relative; z-index: 1; }
 .login-features { margin-top: 26px; position: relative; z-index: 1; }
-.login-feat { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: #9a9270; margin-bottom: 11px; }
-.login-feat-dot { width: 5px; height: 5px; border-radius: 50%; background: #c49e38; flex-shrink: 0; box-shadow: 0 0 8px rgba(211,32,31,.5); }
+.login-feat { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #3a3333; margin-bottom: 12px; }
+.login-feat-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: #d3201f; box-shadow: 0 0 0 4px rgba(211,32,31,.12);
+}
 /* RIGHT — form panel */
 .login-right {
-  width: 400px; flex-shrink: 0; background: #ffffff;
-  padding: 52px 44px; display: flex; flex-direction: column; justify-content: center;
+  width: 410px; flex-shrink: 0; background: #ffffff;
+  padding: 52px 46px; display: flex; flex-direction: column; justify-content: center;
+  position: relative;
 }
 .login-right-top { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; }
 .login-right-icon {
-  width: 36px; height: 36px; background: linear-gradient(135deg, #c49e38, #8a5215);
-  border-radius: 9px; display: flex; align-items: center; justify-content: center;
-  font-family: Georgia, 'Times New Roman', serif; font-size: 15px; font-weight: 700; color: #fff;
+  width: 36px; height: 36px;
+  background: linear-gradient(135deg, #e5524f 0%, #d3201f 50%, #951616 100%);
+  border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  font-family: 'Outfit', sans-serif; font-size: 14px; font-weight: 800; color: #fff;
+  box-shadow: 0 4px 12px rgba(211,32,31,.25);
 }
-.login-right-top-text { font-size: 12px; color: #b0a888; letter-spacing: .06em; font-weight: 500; }
-.login-right h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 26px; font-weight: 700; color: #1a1510; margin-bottom: 4px; }
-.login-right p { font-size: 12.5px; color: #9a9080; margin-bottom: 26px; }
+.login-right-top-text { font-size: 12px; color: #8d8282; letter-spacing: .14em; font-weight: 600; }
+.login-right h2 { font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 800; color: #1d1919; letter-spacing: -.025em; margin-bottom: 6px; }
+.login-right p { font-size: 13px; color: #6b6363; margin-bottom: 28px; }
 .lbl { display: block; font-size: 10.5px; color: #7a7060; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 6px; font-weight: 600; }
 .inp {
   width: 100%; padding: 12px 14px; background: #f7f3ec;
@@ -136,16 +156,31 @@ body::before {
 .inp:focus { border-color: #c49e38; box-shadow: 0 0 0 3px rgba(211,32,31,.13); background: #fff; }
 .inp::placeholder { color: #bab0a0; }
 .fg { margin-bottom: 16px; }
-.btn-login {
-  width: 100%; margin-top: 8px; padding: 13px;
-  background: linear-gradient(135deg, #9a7808 0%, #6a4c04 100%);
-  color: #fff; border: none; border-radius: 9px;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
-  cursor: pointer; transition: all .22s; letter-spacing: .03em;
-  box-shadow: 0 4px 20px rgba(211,32,31,.38);
+/* Login-only field look (shared .lbl / .inp above stay as they are for other pages) */
+#viewLogin .lbl { color: #4d4747; letter-spacing: .12em; }
+#viewLogin .inp {
+  padding: 13px 15px; font-size: 14px;
+  background: #faf8f8; border: 1.5px solid #e8e3e3; border-radius: 11px; color: #1d1919;
 }
-.btn-login:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(211,32,31,.45); }
+#viewLogin .inp:hover:not(:disabled) { border-color: #d6cfcf; }
+#viewLogin .inp:focus { border-color: #d3201f; box-shadow: 0 0 0 4px rgba(211,32,31,.10); background: #fff; }
+#viewLogin .inp:disabled { color: #6b6363; background: #f2eeee; cursor: not-allowed; }
+#viewLogin .inp::placeholder { color: #b3aaaa; }
+.login-link { background: none; border: none; padding: 0; font-family: inherit; font-size: 12px; font-weight: 600; color: #d3201f; cursor: pointer; }
+.login-link:hover:not(:disabled) { color: #951616; text-decoration: underline; }
+.login-link:disabled { color: #a39999; cursor: default; font-weight: 500; }
+.btn-login {
+  width: 100%; margin-top: 10px; padding: 14px;
+  background: linear-gradient(135deg, #e5524f 0%, #d3201f 45%, #951616 100%);
+  color: #fff; border: none; border-radius: 11px;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: transform .22s, box-shadow .22s, filter .22s; letter-spacing: .03em;
+  box-shadow: 0 8px 22px rgba(211,32,31,.28);
+}
+.btn-login:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(211,32,31,.36); filter: brightness(1.04); }
 .btn-login:active { transform: translateY(0); }
+.btn-login:disabled { opacity: .7; cursor: wait; transform: none; }
 #loginErr {
   margin-top: 12px; padding: 10px 14px; background: #fce8e8;
   border: 1px solid #e8b0b0; border-radius: 8px;
@@ -157,8 +192,12 @@ body::before {
   font-size: 11px; color: #8a8068; line-height: 1.75;
 }
 .login-hint strong { color: #6a4c00; }
-.login-divider { height: 1px; background: #ede8de; margin: 22px 0; }
-.login-secure { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #c0b898; }
+.login-divider { height: 1px; background: #f0e9e9; margin: 24px 0; }
+.login-secure {
+  display: flex; align-items: center; gap: 7px; font-size: 11px; color: #8d8282;
+  padding: 9px 12px; border-radius: 10px; background: #faf8f8; border: 1px solid #f0e9e9;
+}
+.login-secure svg { color: #1a7a44; flex-shrink: 0; }
 
 /* ═══════════════════════════════════════
    APP SHELL

@@ -290,7 +290,7 @@ export default function Login() {
             </div>
           </div>
           
-          <div style={{ fontSize: '10px', color: '#706858', letterSpacing: '.1em', position: 'relative', zIndex: 1 }}>
+          <div style={{ fontSize: '10px', color: '#8d8282', letterSpacing: '.1em', position: 'relative', zIndex: 1 }}>
             © {new Date().getFullYear()} DUROPLY INDUSTRIES LTD. · v3.1
           </div>
         </div>
@@ -344,7 +344,7 @@ export default function Login() {
                   type="button"
                   onClick={changeEmail}
                   disabled={loading}
-                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#b0a888' }}
+                  className="login-link"
                 >
                   &larr; Change email
                 </button>
@@ -352,7 +352,7 @@ export default function Login() {
                   type="button"
                   onClick={sendOtp}
                   disabled={loading || resendIn > 0}
-                  style={{ background: 'none', border: 'none', padding: 0, cursor: resendIn > 0 ? 'default' : 'pointer', color: '#b0a888' }}
+                  className="login-link"
                 >
                   {resendIn > 0 ? `Resend OTP in ${resendIn}s` : 'Resend OTP'}
                 </button>

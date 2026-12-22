@@ -54,7 +54,7 @@ export default function UploadExcel() {
       .trim() || '-';
   };
 
-  
+   
   const resolveOperatorName = async () => {
     let currentUserName = location.state?.userProfile?.name;
     const activeId = localStorage.getItem("auth_uid");
